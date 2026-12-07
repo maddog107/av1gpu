@@ -1,0 +1,4 @@
+memcheck: 68 runs, 0 with errors
+synccheck: 68 runs, 0 with errors
+(the first racecheck pass used a wrong --kernel-name syntax and checked nothing; rerun:)
+racecheck: 68 runs, 0 with errors

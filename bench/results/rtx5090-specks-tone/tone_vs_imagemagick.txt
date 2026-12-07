@@ -1,0 +1,55 @@
+ok   --brightness-contrast 10x20: the formula: max 1, mean 0.062
+ok   --brightness-contrast 10x20: magick -brightness-contrast 10x20: max 0, mean 0.000
+ok   --brightness-contrast -20x40: the formula: max 0, mean 0.000
+ok   --brightness-contrast -20x40: magick -brightness-contrast -20x40: max 0, mean 0.000
+ok   --brightness-contrast 30x-30: the formula: max 0, mean 0.000
+ok   --brightness-contrast 30x-30: magick -brightness-contrast 30x-30: max 1, mean 0.062
+ok   --brightness-contrast 0x80: the formula: max 0, mean 0.000
+ok   --brightness-contrast 0x80: magick -brightness-contrast 0x80: max 0, mean 0.000
+ok   --brightness-contrast 40: the formula: max 0, mean 0.000
+ok   --brightness-contrast 40: magick -brightness-contrast 40: max 0, mean 0.000
+ok   --brightness-contrast 10x-50: the formula: max 0, mean 0.000
+ok   --brightness-contrast 10x-50: magick -brightness-contrast 10x-50: max 1, mean 0.062
+ok   --brightness-contrast 0x100: the formula: max 0, mean 0.000
+ok   --brightness-contrast 0x100: magick -brightness-contrast 0x100: max 0, mean 0.000
+ok   --brightness-contrast -100x0: the formula: max 0, mean 0.000
+ok   --brightness-contrast -100x0: magick -brightness-contrast -100x0: max 0, mean 0.000
+ok   --sigmoidal-contrast 3x50%: the formula: max 0, mean 0.000
+ok   --sigmoidal-contrast 3x50%: magick -sigmoidal-contrast 3x50%: max 0, mean 0.000
+ok   --sigmoidal-contrast 10x30%: the formula: max 0, mean 0.000
+ok   --sigmoidal-contrast 10x30%: magick -sigmoidal-contrast 10x30%: max 0, mean 0.000
+ok   --sigmoidal-contrast 20x20000: the formula: max 0, mean 0.000
+ok   --sigmoidal-contrast 20x20000: magick -sigmoidal-contrast 20x20000: max 0, mean 0.000
+ok   --sigmoidal-contrast 5: the formula: max 0, mean 0.000
+ok   --sigmoidal-contrast 5: magick -sigmoidal-contrast 5: max 0, mean 0.000
+ok   --modulate 120: the formula: max 1, mean 0.003
+ok   --modulate 120: magick -modulate 120: max 1, mean 0.003
+ok   --modulate 100,150: the formula: max 1, mean 0.068
+ok   --modulate 100,150: magick -modulate 100,150: max 1, mean 0.069
+ok   --modulate 100,100,150: the formula: max 1, mean 0.075
+ok   --modulate 100,100,150: magick -modulate 100,100,150: max 1, mean 0.074
+ok   --modulate 80,60,30: the formula: max 0, mean 0.000
+ok   --modulate 80,60,30: magick -modulate 80,60,30: max 0, mean 0.000
+ok   --modulate 110,130,0: the formula: max 1, mean 0.000
+ok   --modulate 110,130,0: magick -modulate 110,130,0: max 1, mean 0.000
+ok   --modulate 150,200,77: the formula: max 1, mean 0.020
+ok   --modulate 150,200,77: magick -modulate 150,200,77: max 1, mean 0.020
+ok   --level 10%,90% --negate --brightness-contrast 10x20 --sigmoidal-contrast 5 --modulate 90,120: the formula: max 0, mean 0.000
+ok   --level 10%,90% --negate --brightness-contrast 10x20 --sigmoidal-contrast 5 --modulate 90,120: magick -level 10%,90% -negate -brightness-contrast 10x20 -sigmoidal-contrast 5 -modulate 90,120: max 0, mean 0.000
+ok   identity --brightness-contrast 0x0
+ok   identity --sigmoidal-contrast 0
+ok   identity --modulate 100,100,100
+ok   identity --modulate 100,100,300
+ok   lossy 4:2:0 8-bit
+ok   lossy --yuv 444
+ok   lossy --depth 10
+ok   error: --brightness-contrast 101: 2
+ok   error: --brightness-contrast 10x-101: 2
+ok   error: --brightness-contrast x: 2
+ok   error: --sigmoidal-contrast -3: 2
+ok   error: --sigmoidal-contrast 3x101%: 2
+ok   error: --sigmoidal-contrast 3%: 2
+ok   error: --modulate -5: 2
+ok   error: --modulate 100,100,100,100: 2
+ok   error: --modulate a: 2
+PASS

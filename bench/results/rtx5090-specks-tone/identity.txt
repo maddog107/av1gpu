@@ -1,0 +1,29 @@
+pages default                                                 153 files, 0 differ
+pages --yuv 444 --depth 10                                    153 files, 0 differ
+pages 444 10-bit turbo3 --max-height 2960                     153 files, 0 differ
+pages --crop 1000x1500+77+33                                  153 files, 0 differ
+pages --trim --fuzz 10%                                       153 files, 0 differ
+pages trim as a comic converter asks, 444 10-bit              153 files, 0 differ
+pages --level 5%,95%,1.1 --gamma 1.2 --negate                 153 files, 0 differ
+pages --auto-level --yuv 444                                  153 files, 0 differ
+pages --grayscale Rec709Luma --resize 50%                     153 files, 0 differ
+photos default                                                100 files, 0 differ
+photos --preset fast                                          100 files, 0 differ
+photos via CPU route (GP_INGEST_DECODER=1)                    100 files, 0 differ
+photos --level 10%,90% --yuv 444                              100 files, 0 differ
+gamut photos default                                          100 files, 0 differ
+gamut photos --yuv 444 --depth 10                             100 files, 0 differ
+gamut photos --trim --resize 50%                              100 files, 0 differ
+PNG/WebP default                                               46 files, 0 differ
+PNG/WebP --yuv 444 --depth 10                                  46 files, 0 differ
+PNG/WebP --lossless                                            45 files, 0 differ
+PNG/WebP --lossless --ycgco-re                                  4 files, 0 differ
+PNG/WebP --max-size 97x97                                      46 files, 0 differ
+PNG/WebP --trim --fuzz 5% --auto-level --negate                46 files, 0 differ
+PNG/WebP --lossless --level 5%,95% --gamma 0.8                 45 files, 0 differ
+single-image mode                                             228 files, 0 differ
+TOTAL 2583 files, 0 differ
+
+Note on identity.txt's last line: the single-image loop of this first run split file names with spaces into words,
+so 36 of its 228 runs (9 words x 4 option sets) compared two failed runs.  192 runs are real.  The script in
+scripts/identity.sh is the corrected one; identity2.txt's single-image runs (265) quote the names.
