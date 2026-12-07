@@ -1500,3 +1500,107 @@ time against no options, 6 rounds; two runs without options differed by up to 0.
   runs for them (`--palette off` removes the excess).
 - **`--grayscale`:** takes 16 to 44 % less time, since only one plane is coded.
 - **Single-image start** is within a few milliseconds with any option, and faster with `--grayscale`.
+
+### Trim specks, identify and three tone operators (contributed by pickae)
+
+`--trim-specks`, `--identify`, `--brightness-contrast`, `--sigmoidal-contrast` and `--modulate`, measured on a GeForce
+RTX 5090 on 2026-12-07 against `main` 00985f4 (v0.13.0), with ImageMagick 7.1.2-18 Q16 for the comparisons. A media
+server was transcoding on the CPU during the runs. Scripts and raw results: `bench/results/rtx5090-specks-tone/`.
+
+**Why:** a comic converter that trims scanned pages had kept a CPU pass for scans. One speck of dust in a margin holds
+`-trim`'s box out on that side, so it masked the page at a quarter of its size, dilated it, dropped connected
+components under 24 cells with ImageMagick and took the box of what was left. `--trim-specks` does that filtering on the
+card, in the same pass as the trim. `--identify` returns the boxes for a whole book without encoding, so the converter
+can survey the pages (which are scans, which are framed alike) before it decides each crop. The three tone operators
+are ImageMagick's most used colour adjustments after the ones v0.11.0 brought over.
+
+**Without the options, nothing changes:**
+- **Same files:** 3,309 outputs byte-identical to `main`'s. They cover 28 batch runs and 457 single-image runs:
+  - 153 comic pages (53 of a colour album and 100 of a black-and-white volume) in 13 option sets, among them every
+    trim condition, `--crop`, `--level`, `--gamma`, `--negate` and `--auto-level` at 8 and 10 bits;
+  - 100 photos of the standard set (default, `fast`, the CPU JPEG route, `--level`, `--gamma` with gray) and the
+    gamut set (default, 4:4:4 10-bit, `--trim --resize 50%`);
+  - 46 PNG and WebP images (8- and 16-bit, RGBA, gray) with `--lossless`, `--ycgco-re`, `--max-size`, `--trim`,
+    `--auto-level` and `--level`;
+  - single-image runs: the same status and messages as `main`, and the same bytes. The one message that changed is
+    the list of options that need `--trim`, which now names `--trim-specks`.
+- **How:** the trim measurement without `--trim-specks` and the tone kernel without the three new operators are
+  separate instantiations of their templates, so they compile as on `main`. A first version that only branched on the
+  new operators inside the tone kernel changed the compiler's rounding: 2 samples of 7 million moved by one step, on
+  7 of 153 pages with `--level 5%,95%,1.1 --gamma 1.2 --negate`. The identity run found it.
+- **Same speed:** 8 interleaved rounds per set, sets repeated to 1,000 MP or more, against `main` and a byte copy of
+  `main` timed in the same rounds. Median throughput relative to `main`, with the range of the 8 paired rounds:
+
+  | Set | this branch | copy of `main` |
+  |---|---|---|
+  | 100 photos of the standard set, defaults | 0.990 (0.961–1.034) | 1.008 (0.984–1.051) |
+  | 153 comic pages, 4:4:4 10-bit, `--tiles 2,2,2` | 1.001 (0.960–1.059) | 0.998 (0.946–1.086) |
+  | 46 PNG and WebP images, defaults | 1.003 (0.992–1.007) | 1.006 (0.998–1.015) |
+
+  The branch is inside the copy's spread on every set. The spread is wide because of the media server's load, which
+  the L4 run did not have.
+
+**`--trim-specks`:**
+- **The rule:** the trim window is cut into cells of N × N pixels. A cell has ink, per corner, when one of its pixels
+  differs from that corner (as `--trim` decides it, with `--fuzz`). A cell is dense when at least 6 of the 7 × 7 cells
+  around it have ink. A cell's ink is kept when a dense cell lies within 3 cells; `--trim`'s box is then measured on the
+  kept pixels only, so it stays exact to the pixel. This is the converter's CPU rule (dilate by one cell, drop
+  components under 24 cells), changed so that it is local and runs in three passes over the cells.
+- **Against the CPU filter**, on four black-and-white compendium volumes of about 2000 × 3000-pixel scans (4,009 pages
+  with paper corners), `--trim-specks 4 --fuzz 10%`: 3,302 pages (82 %) within 8 pixels on every side, 3,915 (98 %)
+  within 16. The CPU filter works on a quarter-size mask and dilates it, so it is itself only good to about 8 pixels.
+  The 14 pages more than 32 pixels apart are mostly drawn to the edge of the page (snow, rain), where the converter's
+  `--trim-limits` keeps the page whole either way.
+- **Against reviewed crops** of a 53-page colour album (the converter's crops, checked by eye page by page): 50 pages
+  have paper corners. 3 are blank (no box, so kept whole) and on 2 the reviewed crop keeps the album's frame around a
+  small picture, a decision the converter makes from the whole book. Of the other 45: 37 within 8 pixels, 6 within 16,
+  and 2 by about 30 pixels. On those two, faint dust held the reviewed crop out; `--trim-specks`' box is the right one.
+- **What it keeps:** page numbers, captions and thin panel borders beside other ink (the test pages put a 1-pixel line
+  6 pixels from a picture and one 40 pixels from anything, 300 pixels long: both kept). What goes is a mark of a few
+  cells with nothing within 3 cells, and a blank page with dust has no box, so `--skip-blank` sees it as blank.
+- **Exact:** with no specks the box equals plain `--trim`'s, and `magick -fuzz F -format %@`'s for the test pages; the
+  box is the same at 4:2:0, 4:4:4, 8 and 10 bits and with `--lossless`.
+- **Cost:** 6 interleaved rounds on the 153 comic pages (4:4:4 10-bit, 1,781 MP), batch wall time, median. With the
+  comic converter's trim conditions (`--trim --fuzz 10% --trim-margin 1% --trim-limits 1%,20% --trim-lightness 80
+  --skip-blank 99`): 2,802 ms against 2,787 ms without trim; adding `--trim-specks 4`: 2,835 ms. It trims more (1,555 MP
+  coded instead of 1,591), and the three passes over the cells cost about 1 %. On the 100 photos of the standard set
+  the same options are within 0.2 % of the plain run.
+
+**`--identify`:** one JSON line per image, after the decode and the trim measurement, and no encode. On the compendium
+(1,047 to 1,249 pages a volume, PNG and JPEG, decoded by the CPU for the PNGs), 4 to 9 s a volume with every page
+measured; the 53 album JPEGs in 1.2 s. The box, verdict and kept rectangle are those the encode with the same options
+uses (tests/trim_specks_test.py encodes and compares).
+
+**The three tone operators** against ImageMagick on a 64 × 64 PNG of 4,096 colours, 8-bit `--lossless` (exact RGB
+planes), every sample, in 8-bit steps; ImageMagick's output taken at 16 bits and rounded:
+
+| Operation | settings | exact | largest | mean |
+|---|---:|---:|---:|---:|
+| `--sigmoidal-contrast` (a midpoint in Q16 units included) | 4 | 4 | 0 | 0 |
+| `--brightness-contrast` (±100 included) | 8 | 6 | 1 | ≤ 0.062 |
+| `--modulate` (hue turns included) | 6 | 1 | 1 | ≤ 0.074 |
+| `--level 10%,90% --negate --brightness-contrast 10x20 --sigmoidal-contrast 5 --modulate 90,120` | 1 | 1 | 0 | 0 |
+
+- **Where they differ by one** the exact value is within a hair of a half step and ImageMagick's own rounding of its
+  16-bit result decides it. A double-precision copy of the formulas in the test agrees with the planes in the same way.
+- **`--brightness-contrast` is ImageMagick 7.1.2's:** `(v + B/100 − 0.5) × S + 0.5`, S = 100 / (100 − C) for C ≥ 0
+  and (100 + C) / 100 below, measured on 7.1.2. It is not the tangent curve of ImageMagick 6 and of descriptions of
+  it, which gives other values.
+- **`--modulate` is ImageMagick's default HSL.** Its `-define modulate:colorspace` is not offered.
+- **Cost**, same rounds, batch wall time against no option. Comic pages: `--sigmoidal-contrast 5` +4.7 %, `--modulate
+  105,110,95` +1.9 %, `--brightness-contrast 10x20` +49 %. Photos: +4.0 %, +0.4 % and +15 %. The large figure is the
+  palette search, as with `--level` (+167 % on these pages with `--level 5%,95%,1.1`, the same on `main`): a stretched
+  page has more flat, clipped areas, and the palette search runs on more of it. With `--palette off`, `--brightness-contrast` costs 2–3 % and `--level` 1 %.
+- **Identity values do nothing:** `0x0`, contrast 0 (below ImageMagick's epsilon), `100,100,100` and a hue of 300
+  give the bytes of a run without the option.
+**Robustness:**
+- **compute-sanitizer:** memcheck and synccheck, 0 errors in 68 runs each; racecheck on the changed kernels
+  (`k_speck_*`, `k_trim_measure`, `k_tone`), 0 hazards in 68 runs. The runs cover 11 option sets in batch and single-image
+  mode, on 1 × 1, 5 × 7, 1 × 129, 129 × 1, 2 × 33, 33 × 2 and 65 × 65 PNGs, scanned-page PNGs (8-bit, 16-bit, RGBA, gray),
+  4:2:0 and 4:4:4 JPEGs, and `--identify`.
+- **Fuzzing:** 1,600 seeded iterations (two seeds) of random pages from 1 × 1 to 700 × 900, with and without alpha, 8- and
+  16-bit, with random combinations of the new options and the existing trim, tone, format, resize and gray options.
+  Each ran `--identify`, then the encode with the same options. There was no crash or hang. Every encode had
+  `--identify`'s kept size and decoded with libdav1d. Each blank verdict matched the encode's status 3, and each
+  refusal (status 2) was refused by both. Three runs stopped with main's own refusal of an output over 65,536 pixels.
+- **ctest:** the 30 tests pass with the decoder gate (libdav1d and libaom), the 3 new ones included.

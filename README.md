@@ -506,10 +506,13 @@ but briefly: on the L4 a cold `av1gpu photo.jpg photo.avif` takes 0.38 s for a 2
 | `--resize GEOMETRY` | resize on the GPU, with ImageMagick's `-resize` geometry: `W`, `xH`, `WxH` (fit inside), `W^`, `xH^`, `WxH^` (fill), `W!`, `xH!`, `WxH!` (exactly), with `>` (only shrink) or `<` (only enlarge); `N%`, `xN%`, `N%xM%`; `@AREA` or `AREA@`. Lanczos when shrinking (as `--max-size`), Mitchell when enlarging or with alpha, as ImageMagick chooses; ImageMagick also takes Mitchell for palette and gray images, av1gpu doesn't |
 | `--trim` | remove the border: the box of ImageMagick's `-trim`, the pixels that differ from the corner colours by more than `--fuzz D%`. An image that is all border is encoded whole |
 | `--fuzz D%` | ImageMagick's `-fuzz`: a colour is border when its summed squared RGB differences are at most 6 × (D / 100)², so `--fuzz 10%` lets a gray pass within 14 % (36 of 255 steps). Also plain numbers in Q16 units (0–65535) |
+| `--trim-specks N\|N%` | with `--trim`: ink that is only specks or dust is border. Cells of N × N pixels (or N % of the shorter side, at most 10 %); a cell's ink counts when, within 3 cells, a cell has ink in at least 6 of the 7 × 7 cells around it. The box is then exact to the pixel |
 | `--trim-margin N\|N%`, `--trim-limits MIN%,MAX%`, `--trim-lightness L`, `--skip-blank P` | conditions on `--trim` for scans: keep N pixels (or N % of the shorter side) of the border; trim only when that removes MIN–MAX % of both sides; only when 3 of the 4 corners are at least L % light (paper, not a dark frame); skip an image whose trim would remove more than P % of a side (blank; a page split into two flat colours has no box and is kept) |
 | `--auto-level`, `--level B,W[,G]`, `--gamma G`, `--negate` | ImageMagick's tone operators on each gamma-encoded RGB channel, on the GPU. `--level` takes Q16 units, or percentages if either number has a `%`; `--gamma` takes 0 < G ≤ 100. Alpha is left alone, as with ImageMagick's `-channel RGB` (plain ImageMagick 7 changes it too) |
+| `--brightness-contrast B[xC]`, `--sigmoidal-contrast C[xM]`, `--modulate B[,S[,H]]` | three more of ImageMagick's tone operators, after `--negate`, in this order. `--brightness-contrast` is ImageMagick 7.1.2's (B and C from −100 to 100); `--sigmoidal-contrast` its increasing form (C ≥ 0; M in Q16 units or %, default 50 %); `--modulate` in HSL, ImageMagick's default (percentages; H = 100 leaves the hue, 0 and 200 turn it half way round) |
 | `--grayscale METHOD`, `--colorspace Gray` | monochrome output: ImageMagick's `-grayscale` methods (`Rec601Luma`, `Rec709Luma`, `Average`, `Brightness`, `Lightness`, `RMS`); `--colorspace Gray` is `Rec709Luma`, as in ImageMagick 7 |
 | `--cpu-entropy` | entropy-code on the CPU (produces bytes identical to the GPU coder) |
+| `--identify` | encode nothing: print one JSON line per image (size, EXIF orientation; with `--trim` the box as ImageMagick's `%@`, the verdict and kept rectangle under the trim conditions, and the corner colours). Single image (no output file) or `--batch` (no `--outdir`) |
 | `--stats` | print a JSON line with timings, throughput and CPU use |
 | `--debug-outputs` | also write `<out>.obu` and `<out>.recon.yuv` for decoder comparisons |
 | `--no-defaults` | start from the bare encoder instead of the defaults (research use) |
@@ -562,8 +565,8 @@ pages to 2960 rows on the GPU runs at 169 MP/s of output on the L4, against 195 
 ([results](docs/RESULTS.md#crop-and-resize-contributed-by-pickae)).
 
 The other image operations (contributed by pickae) are optional stages of the same conversion, on the same decoded
-planes, in a fixed order: `--crop`, `--trim`, the tone operators (`--auto-level`, `--level`, `--gamma`, `--negate`),
-the resize, then `--grayscale`. A conversion without them runs none of this, and its output is byte-identical to
+planes, in a fixed order: `--crop`, `--trim`, the tone operators (`--auto-level`, `--level`, `--gamma`, `--negate`,
+then `--brightness-contrast`, `--sigmoidal-contrast`, `--modulate`), the resize, then `--grayscale`. A conversion without them runs none of this, and its output is byte-identical to
 before. They follow ImageMagick's rules, reimplemented: no ImageMagick code is used, and ImageMagick isn't needed.
 
 - **`--trim`** compares whole RGB samples, as ImageMagick does on its decode. At 4:4:4 its box had the size of
@@ -583,6 +586,24 @@ before. They follow ImageMagick's rules, reimplemented: no ImageMagick code is u
   at saturated colour edges are larger, except from 4:2:0 JPEGs. From PNG and WebP at 4:2:0, `--auto-level` can also
   shift the whole picture by a few steps, because one rebuilt colour edge can set the range; use `--yuv 444` with it.
   Details and figures are in [the results](docs/RESULTS.md#trim-resize-tone-and-gray-checked-on-an-l4).
+- **`--brightness-contrast`, `--sigmoidal-contrast` and `--modulate`** are the same kind of operator, after
+  `--negate`. `--brightness-contrast` follows ImageMagick 7.1.2, whose curve differs from older versions'.
+  `--modulate` works in HSL, ImageMagick's default for it. With 8-bit `--lossless`, on 4,096 colours,
+  `--sigmoidal-contrast` equals `magick`'s output. The other two are within one step, at half-step ties.
+- **`--trim-specks N`** lets dust and specks in a scan's margin go, which plain `-trim` cannot. A single speck
+  holds that side of the box out, so the page comes out with a wide margin on one side and a narrow one on the other.
+  It cuts the window into cells of N × N pixels. A cell's ink counts only when, within 3 cells, some cell has ink in
+  at least 6 of the 7 × 7 cells around it. The box is then the exact `--trim` box of the pixels that count.
+  - Kept: page numbers, text, thin lines and scan-broken panel borders beside other ink.
+  - Dropped: a mark of a few cells with no other ink nearby.
+  - On 4,009 black-and-white comic scans of about 2000 × 3000 pixels, `--trim-specks 4` is within 16 pixels of a
+    connected-components filter on 98 % of the pages. The filter is ImageMagick's, on a quarter-size mask with
+    components under 24 cells removed, so it is itself only accurate to about 8 pixels.
+    [Details](docs/RESULTS.md#trim-specks-identify-and-three-tone-operators-contributed-by-pickae).
+- **`--identify`** prints one JSON line per image and encodes nothing. With `--trim` it gives the box (as
+  ImageMagick's `%@`), the verdict and kept rectangle under the conditions, and the corners' colours. A converter can
+  survey a book's pages on the card in one pass (a 1,000-page volume of PNGs in a few seconds) before it decides
+  each crop, with the `crop=` list lines of a second call.
 
 AVIF files made from JPEGs carry the source's ICC profile (PNG and WebP profiles are not read yet). As in libjpeg-turbo,
 a profile whose APP2 segments are repeated or missing is left out. EXIF orientation is signalled with `irot`/`imir`

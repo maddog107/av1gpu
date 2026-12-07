@@ -32,6 +32,26 @@ bool gp_parse_percent(const char *v, double *pct, std::string *why) {
     return true;
 }
 
+bool gp_parse_trim_specks(const char *v, GpTrim &t, std::string *why) {
+    const char *s = v;
+    double d = 0;
+    const bool ok = io_num(s, d);
+    const bool pct = ok && *s == '%';
+    if (pct) s++;
+    if (!ok || *s || !(d > 0) || (pct ? d > 10 : (d != std::floor(d) || d > 1024))) {
+        if (why) *why = "expected the cell size: whole pixels N (1..1024) or N% of the shorter side (up to 10%)";
+        return false;
+    }
+    if (pct) { t.speckPct = d; t.speckPx = 0; }
+    else { t.speckPx = (int)d; t.speckPct = 0; }
+    return true;
+}
+
+int gp_speck_cell(const GpTrim &t, int w, int h) {
+    if (t.speckPx > 0) return t.speckPx;
+    return std::max(1, (int)std::lround(std::min(w, h) * t.speckPct / 100.0));
+}
+
 bool gp_parse_fuzz(const char *v, GpTrim &t, std::string *why) {
     const char *s = v;
     double d = 0;
@@ -110,6 +130,71 @@ bool gp_parse_level(const char *v, GpTone &t, std::string *why) {
     return true;
 }
 
+namespace {
+// up to n numbers separated by ',' or 'x' (each optionally signed, and optionally followed by '%': pct[i]); k: how many
+bool io_list(const char *v, double *n, bool *pct, int maxN, int *k) {
+    const char *s = v;
+    *k = 0;
+    while (*k < maxN) {
+        const bool neg = *s == '-';
+        if (*s == '-' || *s == '+') s++;
+        if (!io_num(s, n[*k])) return false;
+        if (neg) n[*k] = -n[*k];
+        pct[*k] = *s == '%';
+        if (pct[*k]) s++;
+        ++*k;
+        if (!*s) return true;
+        if (*s != ',' && *s != 'x') return false;
+        s++;
+    }
+    return false;
+}
+}  // namespace
+
+bool gp_parse_brightness_contrast(const char *v, GpTone &t, std::string *why) {
+    double n[2] = {0, 0};
+    bool pct[2];
+    int k = 0;
+    if (!io_list(v, n, pct, 2, &k) || std::fabs(n[0]) > 100 || std::fabs(n[1]) > 100) {
+        if (why) *why = "expected BRIGHTNESS[xCONTRAST], percentages -100..100 (ImageMagick's -brightness-contrast)";
+        return false;
+    }
+    t.bc = true;
+    t.brightness = n[0];
+    t.contrast = k > 1 ? n[1] : 0;
+    return true;
+}
+
+bool gp_parse_sigmoidal(const char *v, GpTone &t, std::string *why) {
+    double n[2] = {0, 0};
+    bool pct[2] = {false, false};
+    int k = 0;
+    const bool ok = io_list(v, n, pct, 2, &k) && !pct[0] && n[0] >= 0 && n[0] <= 100;
+    const double mid = k > 1 ? (pct[1] ? n[1] / 100 : n[1] / 65535) : 0.5;
+    if (!ok || mid < 0 || mid > 1) {
+        if (why) *why = "expected CONTRAST[xMID[%]] with CONTRAST 0..100 and MID 0..65535 or 0..100% (ImageMagick's -sigmoidal-contrast)";
+        return false;
+    }
+    t.sigContrast = n[0];
+    t.sigMid = mid;
+    return true;
+}
+
+bool gp_parse_modulate(const char *v, GpTone &t, std::string *why) {
+    double n[3] = {100, 100, 100};
+    bool pct[3];
+    int k = 0;
+    if (!io_list(v, n, pct, 3, &k) || n[0] < 0 || n[1] < 0 || n[0] > 1000 || n[1] > 1000 || std::fabs(n[2]) > 1000) {
+        if (why) *why = "expected BRIGHTNESS[,SATURATION[,HUE]] in percent, 100 = unchanged (ImageMagick's -modulate)";
+        return false;
+    }
+    t.modulate = true;
+    t.modB = n[0];
+    t.modS = k > 1 ? n[1] : 100;
+    t.modH = k > 2 ? n[2] : 100;
+    return true;
+}
+
 GpToneMap gp_tone_map(const GpTone &t, float lo, float hi) {
     // auto-level: v -> (v - lo) / (hi - lo); level: v -> (v - B) / (W - B); composed into one scale and offset
     double s = 1, o = 0;
@@ -119,11 +204,33 @@ GpToneMap gp_tone_map(const GpTone &t, float lo, float hi) {
         s *= r;
         o = (o - t.black) * r;
     }
-    GpToneMap m;
+    GpToneMap m{};
     m.s = (float)s;
     m.o = (float)o;
     m.e = (float)((t.level ? 1.0 / t.levelGamma : 1.0) / t.gamma);
     m.negate = t.negate;
+    if (t.bc && !(t.brightness == 0 && t.contrast == 0)) {
+        // ImageMagick 7.1.2's -brightness-contrast (measured): B / 100 added, then the contrast slope around the middle,
+        // (v + B / 100 - 0.5) * S + 0.5, with S = 100 / (100 - C) for C >= 0 (C = 100: a step at the middle) and
+        // (100 + C) / 100 below 0; clipped once, at the end
+        m.bc = 1;
+        m.bcS = t.contrast >= 100 ? 1e20f : (float)(t.contrast >= 0 ? 100.0 / (100.0 - t.contrast) : (100.0 + t.contrast) / 100.0);
+        m.bcO = (float)(0.5 - t.brightness / 100.0);   // the pivot: (v - bcO) * bcS + 0.5
+    }
+    if (t.sigContrast >= 1e-12) {   // (below ImageMagick's MagickEpsilon: the identity)
+        // ImageMagick's ScaledSigmoidal: (s(v) - s(0)) / (s(1) - s(0)) with s(x) = tanh(a / 2 (x - b))
+        m.sigA = (float)t.sigContrast;
+        m.sigB = (float)t.sigMid;
+        m.sig0 = (float)std::tanh(0.5 * t.sigContrast * (0.0 - t.sigMid));
+        m.sig1 = (float)std::tanh(0.5 * t.sigContrast * (1.0 - t.sigMid));
+    }
+    if (t.modulate && !(t.modB == 100 && t.modS == 100 && std::fmod(t.modH - 100.0, 200.0) == 0)) {
+        m.mod = 1;
+        m.modB = (float)(t.modB / 100.0);
+        m.modS = (float)(t.modS / 100.0);
+        m.modH = (float)(std::fmod(t.modH - 100.0, 200.0) / 200.0);
+    }
+    m.extra = m.bc || m.sigA > 0 || m.mod;
     return m;
 }
 
@@ -139,7 +246,7 @@ int gp_parse_gray(const char *v) {
 int gp_trim_measure(const std::vector<GpTrimFrame> &frames, const GpTrim &t, cudaStream_t st, std::vector<GpTrimBox> &boxes,
                     std::string &err) {
     const size_t n = frames.size();
-    boxes.assign(n, GpTrimBox{INT_MAX, INT_MAX, -1, -1, {0, 0, 0, 0}});
+    boxes.assign(n, GpTrimBox{INT_MAX, INT_MAX, -1, -1, {0, 0, 0, 0}, {}});
     if (!n) return 0;
     // frames grouped by sample size (one kernel instantiation each): 8-bit first, then 10-bit
     std::vector<size_t> order;
@@ -149,10 +256,31 @@ int gp_trim_measure(const std::vector<GpTrimFrame> &frames, const GpTrim &t, cud
     std::vector<GpTrimFrame> hf(n);
     std::vector<GpTrimBox> hb(boxes);
     for (size_t k = 0; k < n; k++) hf[k] = frames[order[k]];
+    // --trim-specks: each frame's cells, two bytes each (ink, dense), in one allocation
+    const bool specks = t.specks();
+    size_t cellBytes = 0;
+    if (specks)
+        for (GpTrimFrame &f : hf) {
+            f.cell = gp_speck_cell(t, f.w, f.h);
+            f.gw = (f.w + f.cell - 1) / f.cell;
+            f.gh = (f.h + f.cell - 1) / f.cell;
+            cellBytes += 2 * (size_t)f.gw * f.gh;
+        }
     GpTrimFrame *df = nullptr;
     GpTrimBox *db = nullptr;
+    uint8_t *dc = nullptr;
     cudaError_t e = cudaMallocAsync((void **)&df, n * sizeof(GpTrimFrame), st);
     if (e == cudaSuccess) e = cudaMallocAsync((void **)&db, n * sizeof(GpTrimBox), st);
+    if (e == cudaSuccess && cellBytes) e = cudaMallocAsync((void **)&dc, cellBytes, st);
+    if (e == cudaSuccess && dc) {
+        size_t at = 0;
+        for (GpTrimFrame &f : hf) {
+            const size_t c = (size_t)f.gw * f.gh;
+            f.ink = dc + at;
+            f.dense = dc + at + c;
+            at += 2 * c;
+        }
+    }
     if (e == cudaSuccess) e = cudaMemcpyAsync(df, hf.data(), n * sizeof(GpTrimFrame), cudaMemcpyHostToDevice, st);
     if (e == cudaSuccess) e = cudaMemcpyAsync(db, hb.data(), n * sizeof(GpTrimBox), cudaMemcpyHostToDevice, st);
     if (e == cudaSuccess) {
@@ -160,9 +288,14 @@ int gp_trim_measure(const std::vector<GpTrimFrame> &frames, const GpTrim &t, cud
         const float thr = (float)(6.0 * t.fuzz * t.fuzz);
         for (size_t k0 = 0; k0 < n;) {
             size_t k1 = k0;
-            int maxH = 0;
-            while (k1 < n && hf[k1].in10 == hf[k0].in10) maxH = std::max(maxH, hf[k1++].h);
-            gp_launch_trim_measure(df + k0, (int)(k1 - k0), maxH, thr, db + k0, hf[k0].in10, st);
+            int maxH = 0, maxCells = 0;
+            while (k1 < n && hf[k1].in10 == hf[k0].in10) {
+                maxH = std::max(maxH, hf[k1].h);
+                maxCells = std::max(maxCells, hf[k1].gw * hf[k1].gh);
+                k1++;
+            }
+            if (specks) gp_launch_trim_specks(df + k0, (int)(k1 - k0), maxCells, thr, hf[k0].in10, st);
+            gp_launch_trim_measure(df + k0, (int)(k1 - k0), maxH, thr, db + k0, hf[k0].in10, st, specks);
             k0 = k1;
         }
         e = cudaGetLastError();
@@ -170,6 +303,7 @@ int gp_trim_measure(const std::vector<GpTrimFrame> &frames, const GpTrim &t, cud
     if (e == cudaSuccess) e = cudaMemcpyAsync(hb.data(), db, n * sizeof(GpTrimBox), cudaMemcpyDeviceToHost, st);
     if (df) cudaFreeAsync(df, st);
     if (db) cudaFreeAsync(db, st);
+    if (dc) cudaFreeAsync(dc, st);
     if (e == cudaSuccess) e = cudaStreamSynchronize(st);
     if (e != cudaSuccess) {
         cudaGetLastError();

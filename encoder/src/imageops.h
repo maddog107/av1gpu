@@ -19,6 +19,9 @@ struct GpTrim {
     double lightness = -1;      // --trim-lightness L: kept only when 3 of the 4 corners have HSL lightness >= L percent
     double blankPct = -1;       // --skip-blank P: an image whose trim removes more than P percent of its width or height
                                 //   is not encoded (-1: such an image is encoded whole)
+    int speckPx = 0;            // --trim-specks N: the speck filter's cells are N x N pixels (N%: percent of the shorter
+    double speckPct = 0;        //   side); isolated marks of a few cells do not hold the trim out.  0: off
+    bool specks() const { return speckPx > 0 || speckPct > 0; }
     bool guarded() const { return limitMin >= 0 || lightness >= 0; }
 };
 
@@ -30,6 +33,7 @@ struct GpTrim {
 struct GpTrimBox {
     int left, top, right, bottom;
     float light[4];
+    float rgb[4][3];            // the corners' RGB (0..1), same order (--identify)
 };
 
 // What the front ends do with a frame after --trim: encode it whole, encode the trimmed crop, or skip it (blank).
@@ -41,6 +45,10 @@ bool gp_parse_fuzz(const char *v, GpTrim &t, std::string *why = nullptr);
 bool gp_parse_trim_margin(const char *v, GpTrim &t, std::string *why = nullptr);
 bool gp_parse_trim_limits(const char *v, GpTrim &t, std::string *why = nullptr);
 bool gp_parse_percent(const char *v, double *pct, std::string *why = nullptr);
+// --trim-specks: "N" pixels (1..1024) or "N%" of the shorter side (0 < N <= 10)
+bool gp_parse_trim_specks(const char *v, GpTrim &t, std::string *why = nullptr);
+// --trim-specks: the side of the square cells the speck filter works in, for a w x h window (pixels, at least 1)
+int gp_speck_cell(const GpTrim &t, int w, int h);
 
 // One frame for the measurement: its planes as the encoder takes them (GpFrameIn's layout), the window to measure in
 // (luma pixels; the whole frame without a crop), how to read RGB from the planes, and its alpha plane (may be NULL).
@@ -56,6 +64,12 @@ struct GpTrimFrame {
     int x0, y0, w, h;           // window
     const void *alpha;
     int apitch;
+    // --trim-specks (k_speck_*): the window cut into cells of cell x cell pixels, gw x gh of them (row by row); ink NULL:
+    // off.  ink: bit k, the cell has a pixel that differs from corner k (k_speck_cells); bit 4 + k, that ink counts for
+    // the trim (k_speck_keep).  dense: bit k, ink of corner k is dense around the cell (k_speck_dense)
+    uint8_t *ink;
+    uint8_t *dense;
+    int cell, gw, gh;
 };
 
 // Measure frames[i] (one launch for all of them, on st, then a wait for st): boxes[i].
@@ -77,21 +91,51 @@ struct GpTone {
     double black = 0, white = 1, levelGamma = 1;
     double gamma = 1;           // --gamma G: v ^ (1 / G)
     bool negate = false;        // --negate: 1 - v
-    bool on() const { return autoLevel || level || gamma != 1 || negate; }
+    // after these, in this order:
+    bool bc = false;            // --brightness-contrast BxC: ImageMagick 7.1.2's (gp_tone_map)
+    double brightness = 0, contrast = 0;
+    double sigContrast = 0;     // --sigmoidal-contrast CxM%: ImageMagick's scaled sigmoid of contrast C (0: off) around
+    double sigMid = 0.5;        //   the mid-point M (fraction)
+    bool modulate = false;      // --modulate B[,S[,H]]: lightness, saturation (percent) and hue (percent of half a turn
+    double modB = 100, modS = 100, modH = 100;   // from 100) in HSL, as ImageMagick's -modulate
+    bool extra() const { return bc || sigContrast > 0 || modulate; }
+    bool on() const { return autoLevel || level || gamma != 1 || negate || extra(); }
 };
-// what the kernel applies to each channel: v = clamp(v * s + o, 0, 1) ^ e, then 1 - v with negate
+// what the kernel applies to each channel: v = clamp(v * s + o, 0, 1) ^ e, then 1 - v with negate; then, with extra,
+// clamp((v - bcO) * bcS + 0.5, 0, 1) (bc), the scaled sigmoid (sigA > 0) and the HSL modulation (mod) on the pixel
 struct GpToneMap {
     float s, o, e;
     int negate;
+    int extra;
+    int bc;
+    float bcS, bcO;
+    float sigA, sigB, sig0, sig1;   // contrast, mid-point, sigmoid(0), sigmoid(1)
+    int mod;
+    float modB, modS, modH;          // lightness and saturation factors, hue shift in turns
 };
 // "B[%][,W[%]][,G]" (also x as the separator; plain numbers in Q16 units, 0..65535; W defaults to 100% - B)
 bool gp_parse_level(const char *v, GpTone &t, std::string *why = nullptr);
+// "B[xC]" (percent, -100..100; also with % signs or a comma)
+bool gp_parse_brightness_contrast(const char *v, GpTone &t, std::string *why = nullptr);
+// "C[xM[%]]" (C: 0..100 contrast; M: mid-point in Q16 units, or percent with %; default 50%)
+bool gp_parse_sigmoidal(const char *v, GpTone &t, std::string *why = nullptr);
+// "B[,S[,H]]" (percent; also x as the separator)
+bool gp_parse_modulate(const char *v, GpTone &t, std::string *why = nullptr);
 // the map for t, with --auto-level's measured range lo..hi (0..1)
 GpToneMap gp_tone_map(const GpTone &t, float lo = 0.f, float hi = 1.f);
 
 // kernels (k_imageops.cu).  in10: the frames' samples are uint16_t (all n frames of one launch alike); dBoxes must
 // hold left = top = INT_MAX, right = bottom = -1 before the launch
-void gp_launch_trim_measure(const GpTrimFrame *dFrames, int n, int maxH, float thr, GpTrimBox *dBoxes, int in10, cudaStream_t st);
+void gp_launch_trim_measure(const GpTrimFrame *dFrames, int n, int maxH, float thr, GpTrimBox *dBoxes, int in10, cudaStream_t st,
+                            bool specks = false);
+// --trim-specks: the frames' cells (dFrames[i].ink / dense, see GpTrimFrame) filled, before gp_launch_trim_measure,
+// which then counts a pixel's difference from corner k only where its cell keeps bit k.  maxCells: the most cells of
+// any frame
+void gp_launch_trim_specks(const GpTrimFrame *dFrames, int n, int maxCells, float thr, int in10, cudaStream_t st);
+// the speck filter's rule (k_speck_dense / k_speck_keep): ink is dense in a cell when at least kSpeckDense of the
+// (2 kSpeckReach + 1)^2 cells around it hold ink, and a cell's ink counts when a dense cell is within kSpeckReach cells
+constexpr int kSpeckReach = 3;
+constexpr int kSpeckDense = 6;
 // --auto-level: atomicMin / atomicMax of the float bits of f's R, G, B samples in its window into dRange[0] / [1]
 void gp_launch_tone_range(const GpTrimFrame &f, int *dRange, cudaStream_t st);
 // m applied to f's planes (aw x ah luma samples), luma in place; the chroma read from f.p[1], f.p[2] and written to du, dv

@@ -153,6 +153,19 @@ static void usage(FILE *to = stderr) {
             "  --skip-blank P          an image whose trim would remove more than P percent of its width or height is not\n"
             "                          encoded: skipped with a message (exit status 3 for a single image).  A page split\n"
             "                          into two flat colours (its edges meet: no box) is kept\n"
+            "  --trim-specks N|N%%      dust and specks do not hold the trim out (no ImageMagick equivalent: it needs a\n"
+            "                          pipeline in front of -trim).  The image is cut into cells of N x N pixels (N%%: percent\n"
+            "                          of the shorter side); a cell's ink counts only when, within 3 cells of it, some cell\n"
+            "                          has ink in at least 6 of the 7 x 7 cells around it.  A mark of up to about 2 x 2\n"
+            "                          cells with no other ink within 3 cells is ignored; text, page numbers and thin or\n"
+            "                          broken lines beside other ink are kept.  The box is then measured as --trim measures\n"
+            "                          it, on the counted pixels only (exact edges).  Comic and book scans of about 2000 x\n"
+            "                          3000 pixels: 4 (or 0.2%%)\n"
+            "  --identify              print one JSON line per image on stdout and encode nothing (no OUT / --outdir): its\n"
+            "                          size and EXIF orientation and, with --trim, the verdict (cut, whole or blank), the box\n"
+            "                          (as ImageMagick's -format %%@: WxH+X+Y in source pixels, null when there is none), the\n"
+            "                          rectangle kept with the conditions and margin, and the four corners' RGB (0..255) and\n"
+            "                          HSL lightness (%%)\n"
             "  --auto-level            stretch the smallest..largest R, G or B sample of the (cropped, trimmed) image to the\n"
             "                          full range (ImageMagick's -auto-level: channels together).  At 4:2:0 from PNG / WebP\n"
             "                          the range is read through the shared chroma, and one colour edge can set it, which\n"
@@ -161,7 +174,16 @@ static void usage(FILE *to = stderr) {
             "                          W are Q16 units (0..65535), or percentages if either has a %%; W defaults to 100%% - B\n"
             "  --gamma G               ImageMagick's -gamma: v ^ (1 / G) on each RGB channel; 0 < G <= 100\n"
             "  --negate                ImageMagick's -negate: 1 - v\n"
-            "                          (these four run on the GPU after --trim and before the resize, in this order, on the\n"
+            "  --brightness-contrast BxC  ImageMagick 7.1.2's -brightness-contrast (percentages, -100..100) on each RGB\n"
+            "                          channel: (v + B / 100 - 1/2) S + 1/2, clipped, with S = 100 / (100 - C) for C >= 0\n"
+            "                          and (100 + C) / 100 below (older ImageMagick versions used another curve)\n"
+            "  --sigmoidal-contrast CxM%%  ImageMagick's -sigmoidal-contrast: more contrast around the mid-point M (default\n"
+            "                          50%%; without %%, Q16 units) without clipping, (s(v) - s(0)) / (s(1) - s(0)) with\n"
+            "                          s(x) = tanh(C / 2 (x - M)); C 0..100, typically 3..10\n"
+            "  --modulate B[,S[,H]]    ImageMagick's -modulate (percent, 100 = unchanged): HSL lightness times B / 100,\n"
+            "                          saturation times S / 100, hue turned by (H - 100) / 200 of a turn (0 and 200: half a\n"
+            "                          turn)"
+            "                          (these seven run on the GPU after --trim and before the resize, in this order, on the\n"
             "                          gamma-encoded RGB of each pixel, with 4:2:0 JPEG chroma upsampled as their decoders do\n"
             "                          and 4:2:0 chroma written as the mean of its 2x2 pixels'; at 4:2:0 from PNG / WebP, or\n"
             "                          from a JPEG not coded 4:2:0, colour edges can differ from ImageMagick's, which works on\n"
@@ -491,6 +513,14 @@ static bool parse(int argc, char **argv, GpConfig &cfg, Opts &o) {
             std::string why;
             if (!gp_parse_level(v, cfg.tone, &why)) { fprintf(stderr, "bad --level %s: %s\n", v, why.c_str()); return false; }
         }
+        else if (a == "--brightness-contrast" || a == "--sigmoidal-contrast" || a == "--modulate") {
+            const char *v = nxt();
+            std::string why;
+            const bool ok = a == "--brightness-contrast" ? gp_parse_brightness_contrast(v, cfg.tone, &why)
+                            : a == "--sigmoidal-contrast" ? gp_parse_sigmoidal(v, cfg.tone, &why)
+                                                          : gp_parse_modulate(v, cfg.tone, &why);
+            if (!ok) { fprintf(stderr, "bad %s %s: %s\n", a.c_str(), v, why.c_str()); return false; }
+        }
         else if (a == "--gamma") {
             const char *v = nxt();
             char *end = nullptr;
@@ -510,10 +540,13 @@ static bool parse(int argc, char **argv, GpConfig &cfg, Opts &o) {
                 return false;
             }
         }
-        else if (a == "--fuzz" || a == "--trim-margin" || a == "--trim-limits" || a == "--trim-lightness" || a == "--skip-blank") {
+        else if (a == "--identify") cfg.identify = true;
+        else if (a == "--fuzz" || a == "--trim-margin" || a == "--trim-limits" || a == "--trim-lightness" || a == "--skip-blank" ||
+                 a == "--trim-specks") {
             const char *v = nxt();
             std::string why;
             const bool ok = a == "--fuzz"          ? gp_parse_fuzz(v, cfg.trim, &why)
+                            : a == "--trim-specks" ? gp_parse_trim_specks(v, cfg.trim, &why)
                             : a == "--trim-margin" ? gp_parse_trim_margin(v, cfg.trim, &why)
                             : a == "--trim-limits" ? gp_parse_trim_limits(v, cfg.trim, &why)
                                                    : gp_parse_percent(v, a == "--skip-blank" ? &cfg.trim.blankPct : &cfg.trim.lightness, &why);
@@ -594,10 +627,11 @@ static bool parse(int argc, char **argv, GpConfig &cfg, Opts &o) {
     // frames use --ll-tile-area unless it is 0
     if (o.tilesSet) { cfg.tileMinMp = o.tileMinMp; cfg.tileColsLog2 = o.tileColsLog2; cfg.tileRowsLog2 = o.tileRowsLog2; }
     if (o.batch.empty()) {
-        if (pos.size() != 2) return false;
+        if (pos.size() != (cfg.identify ? 1u : 2u)) return false;
         o.in = pos[0];
-        o.out = pos[1];
+        if (!cfg.identify) o.out = pos[1];
     }
+    if (cfg.identify && !o.outdir.empty()) { fprintf(stderr, "--identify writes no images: no --outdir\n"); return false; }
     if (!smallPreset.empty()) {
         GpConfig cs = cfg;
         if (!apply_preset(cs, smallPreset.c_str())) { fprintf(stderr, "unknown small preset %s\n", smallPreset.c_str()); return false; }
@@ -611,7 +645,7 @@ static bool parse(int argc, char **argv, GpConfig &cfg, Opts &o) {
     if (o.prune41Set) cfg.an.prune41 = cfg.anSmall.prune41 = o.an.prune41;
     if (cfg.ycgcoRe && !cfg.lossless) { fprintf(stderr, "--ycgco-re needs --lossless\n"); return false; }
     if (o.trimOpts && !cfg.trim.on) {
-        fprintf(stderr, "--fuzz, --trim-margin, --trim-limits, --trim-lightness and --skip-blank need --trim\n");
+        fprintf(stderr, "--fuzz, --trim-margin, --trim-limits, --trim-lightness, --trim-specks and --skip-blank need --trim\n");
         return false;
     }
     if (cfg.lossless && (o.yuvSet || o.depthSet)) {
@@ -690,10 +724,10 @@ static int run_single(const GpConfig &cfg0, const Opts &o) {
             ir = ingest_next_batch(ictx, &ib, -1);
         });
     }
-    int initRc = enc.init(cfg, err);
+    int initRc = cfg.identify ? 0 : enc.init(cfg, err);   // (--identify encodes nothing)
     // the small-image preset's encoder is set up only for a small image: its options are checked now, as batch mode
     // does by setting up both
-    if (!initRc && cfg.smallMp > 0 && !cfg.lossless && gp_check_partitions(cfg.Psmall, err)) {
+    if (!initRc && !cfg.identify && cfg.smallMp > 0 && !cfg.lossless && gp_check_partitions(cfg.Psmall, err)) {
         err += " (--small-preset)";
         initRc = -1;
     }
@@ -753,17 +787,30 @@ static int run_single(const GpConfig &cfg0, const Opts &o) {
             afin.spitch[0] = hp.aw;
         }
     }
+    if (cfg.identify && !cfg.trim.on) {   // --identify: the size, and nothing encoded
+        printf("%s\n", gp_identify_json(o.in, fin.W, fin.H, orientation, nullptr, nullptr, 0, nullptr).c_str());
+        return 0;
+    }
     if (cfg.xform.active() || cfg.trim.on || cfg.tone.on()) {
         // crop / shrink, straight to 10 bits with --depth 10; the alpha frame the same way and the colour with alpha-weighted
         // taps.  An EXIF orientation that swaps the sides turns the box (the box is what is displayed)
         GpXform x = cfg.xform;
         if (orientation >= 5) x.turn();
         int ow, oh;
+        if (cfg.identify && !gp_xform_size(x, fin.W, fin.H, &ow, &oh)) {
+            fprintf(stderr, "%s: the crop %s is outside the %dx%d image\n", o.in.c_str(), gp_crop_str(x).c_str(), fin.W, fin.H);
+            return 3;
+        }
         if (cfg.trim.on && gp_xform_size(x, fin.W, fin.H, &ow, &oh)) {   // --trim: the kept crop replaces x's
             std::vector<GpXform> tx = {x};
             std::vector<int> verdict;
+            std::vector<GpTrimReport> report;
             const std::vector<GpFrameIn> al = {afin};
-            if (gp_frames_trim({fin}, tx, cfg.trim, 0, verdict, err, &al)) { fprintf(stderr, "trim: %s\n", err.c_str()); return 1; }
+            if (gp_frames_trim({fin}, tx, cfg.trim, 0, verdict, err, &al, &report)) { fprintf(stderr, "trim: %s\n", err.c_str()); return 1; }
+            if (cfg.identify) {   // --identify: the measurement, and nothing encoded
+                printf("%s\n", gp_identify_json(o.in, fin.W, fin.H, orientation, &cfg.trim, &report[0], verdict[0], &tx[0]).c_str());
+                return 0;
+            }
             if (verdict[0] == GP_TRIM_BLANK) {
                 fprintf(stderr, "%s: blank (--trim would remove more than %g%% of its width or height, --skip-blank)\n", o.in.c_str(),
                         cfg.trim.blankPct);

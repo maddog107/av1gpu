@@ -1,0 +1,34 @@
+ok   plain page: --trim box: 280x400+60+70
+ok   plain page: --trim-specks box = --trim box
+ok   specks hold plain --trim out: 368x513+15+20
+ok   specks ignored (4:2:0 8-bit): 280x400+60+70
+ok   specks ignored --yuv 444: 280x400+60+70
+ok   specks ignored --depth 10: 280x400+60+70
+ok   specks ignored --yuv 444 --depth 10: 280x400+60+70
+ok   specks ignored --lossless: 280x400+60+70
+ok   --trim-specks 1% = 4 pixels: 280x400+60+70
+ok   page number kept: 280x446+60+70
+ok   thin lines kept (beside the picture and on their own): 327x400+20+70
+ok   blank page with dust: no box
+ok   blank page with dust: blank with --skip-blank
+ok   blank page with dust: status 3 when encoding: 3
+ok   --identify fields: {"file": "TMP/dusty.png", "width": 400, "height": 560, "orientation": 1, "trim": {"verdict": "cut", "box": "280x400+60+70", "keep": "290x410+55+65", "speck_cell": 4, "corners": [{"rgb": [255, 255, 255], "lightness": 100}, {"rgb": [255, 255, 255], "lightness": 100}, {"rgb": [255, 255, 255], "lightness": 100}, {"rgb": [255, 255, 255], "lightness": 100}]}}
+ok   encode = --identify's kept size: (290, 410)
+ok   --identify without --trim: the size only: {'file': 'TMP/dusty.png', 'width': 400, 'height': 560, 'orientation': 1}
+ok   --identify: conditions decide the verdict: {'file': 'TMP/dusty.png', 'width': 400, 'height': 560, 'orientation': 1, 'trim': {'verdict': 'whole', 'box': '368x513+15+20', 'keep': '400x560+0+0', 'corners': [{'rgb': [255, 255, 255], 'lightness': 100}, {'rgb': [255, 255, 255], 'lightness': 100}, {'rgb': [255, 255, 255], 'lightness': 100}, {'rgb': [255, 255, 255], 'lightness': 100}]}}
+ok   --batch --identify: one line per image: {'blank.png': None, 'plain.png': '280x400+60+70', 'dusty.png': '280x400+60+70', 'numbered.png': '280x446+60+70'}
+ok   --batch --identify writes nothing
+ok   error: --trim-specks 4: 2
+ok   error: --trim --trim-specks 0: 2
+ok   error: --trim --trim-specks 11%: 2
+ok   error: --trim --trim-specks 2.5: 2
+ok   error: --trim --trim-specks x: 2
+ok   error: --identify with an output file: 2
+ok   error: --identify with --outdir: 2
+ok   magick %@ plain.png fuzz 0%: 280x400+60+70 vs 280x400+60+70
+ok   magick %@ plain.png fuzz 10%: 280x400+60+70 vs 280x400+60+70
+ok   magick %@ dusty.png fuzz 0%: 368x513+15+20 vs 368x513+15+20
+ok   magick %@ dusty.png fuzz 10%: 368x513+15+20 vs 368x513+15+20
+ok   magick %@ numbered.png fuzz 0%: 368x513+15+20 vs 368x513+15+20
+ok   magick %@ numbered.png fuzz 10%: 368x513+15+20 vs 368x513+15+20
+PASS

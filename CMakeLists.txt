@@ -250,6 +250,8 @@ if(AV1GPU_TESTS)
     set(AV1G_GATE_crop_resize --crop 171x120+19+13 --max-size 97x97 --small-preset none)
     set(AV1G_GATE_trim --trim --fuzz 5% --trim-margin 3 --small-preset none)
     set(AV1G_GATE_imageops --resize 173% --level 5%,90%,1.3 --grayscale Rec709Luma --small-preset none)
+    set(AV1G_GATE_specks_tone --trim --fuzz 5% --trim-specks 2 --brightness-contrast 5x10 --sigmoidal-contrast 4x45%
+        --modulate 105,110,95 --small-preset none)
     add_test(NAME gate_cfl_edge COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/decoder_gate.py
              --bin $<TARGET_FILE:av1gpu> --images ${PROJECT_SOURCE_DIR}/tests/gate_images --q 60,120
              -- ${AV1G_GATE_cfl_edge})
@@ -294,9 +296,17 @@ if(AV1GPU_TESTS)
     add_test(NAME gate_imageops COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/decoder_gate.py
              --bin $<TARGET_FILE:av1gpu> --images ${PROJECT_SOURCE_DIR}/tests/gate_images --q 60,120
              -- ${AV1G_GATE_imageops})
+    # --trim-specks (specks ignored, page numbers and lines kept, every format) and --identify (fields, batch mode, the
+    # kept size); --brightness-contrast / --sigmoidal-contrast / --modulate against their formulas and ImageMagick; then
+    # decoder identity on frames trimmed past specks and tone-mapped with the three
+    add_test(NAME trim_specks COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/trim_specks_test.py --bin $<TARGET_FILE:av1gpu>)
+    add_test(NAME tone_extra COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/tone_extra_test.py --bin $<TARGET_FILE:av1gpu>)
+    add_test(NAME gate_specks_tone COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/decoder_gate.py
+             --bin $<TARGET_FILE:av1gpu> --images ${PROJECT_SOURCE_DIR}/tests/gate_images --q 60,120
+             -- ${AV1G_GATE_specks_tone})
     # the same decoder-gate tests with every device allocation filled with 120 (GP_POISON=120): a decision taken from
     # unwritten device memory shows there (v0.12.0's record-less leaves passed the gate on zero-filled memory)
-    foreach(g cfl_edge crop_resize trim imageops)
+    foreach(g cfl_edge crop_resize trim imageops specks_tone)
       add_test(NAME gate_${g}_poison COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/decoder_gate.py
                --bin $<TARGET_FILE:av1gpu> --images ${PROJECT_SOURCE_DIR}/tests/gate_images --q 60,120
                -- ${AV1G_GATE_${g}})
