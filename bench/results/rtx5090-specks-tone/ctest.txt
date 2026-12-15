@@ -1,0 +1,65 @@
+Test project AV1GPU/build-tests
+      Start  1: fuzz_dav1d_aomdec
+ 1/30 Test  #1: fuzz_dav1d_aomdec ................   Passed   13.97 sec
+      Start  2: fuzz_lossless
+ 2/30 Test  #2: fuzz_lossless ....................   Passed    7.84 sec
+      Start  3: avif_alpha
+ 3/30 Test  #3: avif_alpha .......................   Passed    0.90 sec
+      Start  4: rc_eval_drift
+ 4/30 Test  #4: rc_eval_drift ....................   Passed    0.32 sec
+      Start  5: gate_cfl_edge
+ 5/30 Test  #5: gate_cfl_edge ....................   Passed    1.26 sec
+      Start  6: maxpart_flat_pruning
+ 6/30 Test  #6: maxpart_flat_pruning .............   Passed   47.40 sec
+      Start  7: gate_shortlist
+ 7/30 Test  #7: gate_shortlist ...................   Passed    1.32 sec
+      Start  8: gate_shortlist_444_10
+ 8/30 Test  #8: gate_shortlist_444_10 ............   Passed    1.40 sec
+      Start  9: shortlist
+ 9/30 Test  #9: shortlist ........................   Passed   17.01 sec
+      Start 10: batch_skip_unreadable
+10/30 Test #10: batch_skip_unreadable ............   Passed    1.59 sec
+      Start 11: crop_resize
+11/30 Test #11: crop_resize ......................   Passed    6.32 sec
+      Start 12: gate_crop_resize
+12/30 Test #12: gate_crop_resize .................   Passed    1.40 sec
+      Start 13: trim
+13/30 Test #13: trim .............................   Passed   13.08 sec
+      Start 14: gate_trim
+14/30 Test #14: gate_trim ........................   Passed    1.26 sec
+      Start 15: imageops
+15/30 Test #15: imageops .........................   Passed   31.75 sec
+      Start 16: gate_imageops
+16/30 Test #16: gate_imageops ....................   Passed    1.33 sec
+      Start 17: trim_specks
+17/30 Test #17: trim_specks ......................   Passed    4.38 sec
+      Start 18: tone_extra
+18/30 Test #18: tone_extra .......................   Passed    9.35 sec
+      Start 19: gate_specks_tone
+19/30 Test #19: gate_specks_tone .................   Passed    1.33 sec
+      Start 20: gate_cfl_edge_poison
+20/30 Test #20: gate_cfl_edge_poison .............   Passed    1.25 sec
+      Start 21: gate_crop_resize_poison
+21/30 Test #21: gate_crop_resize_poison ..........   Passed    1.31 sec
+      Start 22: gate_trim_poison
+22/30 Test #22: gate_trim_poison .................   Passed    1.29 sec
+      Start 23: gate_imageops_poison
+23/30 Test #23: gate_imageops_poison .............   Passed    1.47 sec
+      Start 24: gate_specks_tone_poison
+24/30 Test #24: gate_specks_tone_poison ..........   Passed    1.28 sec
+      Start 25: imageops_jpeg
+25/30 Test #25: imageops_jpeg ....................   Passed   14.64 sec
+      Start 26: help_lists_options
+26/30 Test #26: help_lists_options ...............   Passed    0.05 sec
+      Start 27: staged_analysis
+27/30 Test #27: staged_analysis ..................   Passed   20.84 sec
+      Start 28: jpeg_gray_sampling
+28/30 Test #28: jpeg_gray_sampling ...............   Passed   27.58 sec
+      Start 29: jpeg_inverted_sampling
+29/30 Test #29: jpeg_inverted_sampling ...........   Passed   43.07 sec
+      Start 30: jpeg_icc_segments
+30/30 Test #30: jpeg_icc_segments ................   Passed    6.74 sec
+
+100% tests passed, 0 tests failed out of 30
+
+Total Test time (real) = 282.74 sec

@@ -1,0 +1,15 @@
+
+photos: 100 files x 13 = 1023 MP, options (none), 8 rounds
+  A                                                        median    323.8 MP/s  wall     3161 ms  vs A: 1.0000 (1.0000..1.0000)  MP coded 1023
+  C                                                        median    326.0 MP/s  wall     3140 ms  vs A: 1.0078 (0.9842..1.0508)  MP coded 1023
+  B                                                        median    322.9 MP/s  wall     3170 ms  vs A: 0.9901 (0.9606..1.0344)  MP coded 1023
+
+comics: 153 files x 2 = 1781 MP, options --yuv 444 --depth 10 --tiles 2,2,2 --max-mp 100 --max-input-mp 100, 8 rounds
+  A                                                        median    637.6 MP/s  wall     2794 ms  vs A: 1.0000 (1.0000..1.0000)  MP coded 1781
+  C                                                        median    637.7 MP/s  wall     2794 ms  vs A: 0.9981 (0.9457..1.0859)  MP coded 1781
+  B                                                        median    640.9 MP/s  wall     2779 ms  vs A: 1.0006 (0.9595..1.0586)  MP coded 1781
+
+pngwebp: 46 files x 5 = 1222 MP, options (none), 8 rounds
+  A                                                        median     57.6 MP/s  wall    21232 ms  vs A: 1.0000 (1.0000..1.0000)  MP coded 1222
+  C                                                        median     58.0 MP/s  wall    21083 ms  vs A: 1.0060 (0.9976..1.0153)  MP coded 1222
+  B                                                        median     57.6 MP/s  wall    21202 ms  vs A: 1.0034 (0.9923..1.0070)  MP coded 1222

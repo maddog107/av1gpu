@@ -1,0 +1,22 @@
+
+comics: 153 files x 2 = 1781 MP, options --yuv 444 --depth 10 --tiles 2,2,2 --max-mp 100 --max-input-mp 100, 6 rounds
+  P                                                        median    639.1 MP/s  wall     2787 ms  vs P: 1.0000 (1.0000..1.0000)  MP coded 1781
+  T          --trim --fuzz 10% --trim-margin 1% --trim-limits 1%,20% --trim-lightness 80 --skip-blank 99 median    567.8 MP/s  wall     2802 ms  vs P: 0.8824 (0.8522..0.9315)  MP coded 1591
+  TS         --trim --fuzz 10% --trim-margin 1% --trim-limits 1%,20% --trim-lightness 80 --skip-blank 99 --trim-specks 4 median    548.7 MP/s  wall     2835 ms  vs P: 0.8638 (0.8176..0.8916)  MP coded 1555
+  L          --level 5%,95%,1.1                            median    239.6 MP/s  wall     7435 ms  vs P: 0.3741 (0.3622..0.3909)  MP coded 1781
+  BC         --brightness-contrast 10x20                   median    427.6 MP/s  wall     4166 ms  vs P: 0.6685 (0.6364..0.6933)  MP coded 1781
+  SC         --sigmoidal-contrast 5                        median    610.4 MP/s  wall     2918 ms  vs P: 0.9520 (0.9210..1.0020)  MP coded 1781
+  MO         --modulate 105,110,95                         median    627.6 MP/s  wall     2839 ms  vs P: 0.9697 (0.9581..1.0393)  MP coded 1781
+
+photos: 100 files x 13 = 1023 MP, options (none), 6 rounds
+  P                                                        median    320.2 MP/s  wall     3196 ms  vs P: 1.0000 (1.0000..1.0000)  MP coded 1023
+  T          --trim --fuzz 10% --trim-margin 1% --trim-limits 1%,20% --trim-lightness 80 --skip-blank 99 median    322.9 MP/s  wall     3166 ms  vs P: 1.0081 (0.9872..1.0144)  MP coded 1022
+  TS         --trim --fuzz 10% --trim-margin 1% --trim-limits 1%,20% --trim-lightness 80 --skip-blank 99 --trim-specks 4 median    319.1 MP/s  wall     3198 ms  vs P: 1.0022 (0.9841..1.0173)  MP coded 1020
+  L          --level 5%,95%,1.1                            median    255.4 MP/s  wall     4007 ms  vs P: 0.7989 (0.7741..0.8201)  MP coded 1023
+  BC         --brightness-contrast 10x20                   median    278.7 MP/s  wall     3673 ms  vs P: 0.8728 (0.8498..0.9206)  MP coded 1023
+  SC         --sigmoidal-contrast 5                        median    307.9 MP/s  wall     3324 ms  vs P: 0.9624 (0.9403..0.9983)  MP coded 1023
+  MO         --modulate 105,110,95                         median    319.0 MP/s  wall     3209 ms  vs P: 0.9961 (0.9860..1.0367)  MP coded 1023
+
+# --palette off check, comic pages, 2 runs each (batch wall ms):
+# MAIN plain 2786 / 2842; MAIN --level 5%,95%,1.1 7414 / 7395; with --palette off 2806 / 2860
+# BRANCH --brightness-contrast 10x20 4147 / 4150; with --palette off 2836 / 2939; BRANCH --palette off 2836 / 2747

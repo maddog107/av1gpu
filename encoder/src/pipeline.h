@@ -94,6 +94,7 @@ struct GpConfig {
                               // detection (gp_launch_sc_detect), 2 every frame.  Frames without palettes code 0.
     GpXform xform;           // front ends: crop / fit-inside for every image (batch lines may override it)
     GpTrim trim;              // front ends: --trim (after the crop, before the resize) and its conditions
+    bool identify = false;    // front ends: --identify: print each image's size and trim (gp_identify_json), encode none
     int gray = 0;             // front ends: --grayscale / --colorspace Gray (GpGray): monochrome frames, after the resize
     GpTone tone;              // front ends: --auto-level / --level / --gamma / --negate, after the trim, before the resize
     double maxMp = 0;         // front ends: largest picture encoded, after crop / resize (--max-mp; 0: the front end's
@@ -253,8 +254,20 @@ int gp_frames_transform(std::vector<GpFrameIn> &frames, const std::vector<GpXfor
 // --trim: measure frames[i] inside its crop xf[i] (frames with W = 0 are left alone; alpha: optional, per frame its alpha
 // frame, W = 0: none) on st, wait for it, and decide (gp_trim_decide): verdict[i] is a GpTrimVerdict, and for GP_TRIM_CUT
 // xf[i]'s crop becomes the kept rectangle (source pixels), so gp_frames_transform cuts it.
+// report (optional): per frame, what was measured (--identify)
+struct GpTrimReport {
+    bool measured = false;
+    int x0 = 0, y0 = 0, w = 0, h = 0;   // the window measured (source pixels)
+    GpTrimBox box{};                     // the measurement, window coordinates
+};
 int gp_frames_trim(const std::vector<GpFrameIn> &frames, std::vector<GpXform> &xf, const GpTrim &t, cudaStream_t st,
-                   std::vector<int> &verdict, std::string &err, const std::vector<GpFrameIn> *alpha = nullptr);
+                   std::vector<int> &verdict, std::string &err, const std::vector<GpFrameIn> *alpha = nullptr,
+                   std::vector<GpTrimReport> *report = nullptr);
+// --identify: one JSON line (no newline) for the source path of W x H with EXIF orientation: its size and, with --trim
+// (trim: the conditions; r: the measurement, NULL when there was none), the box in ImageMagick's %@ form (WxH+X+Y,
+// source pixels), the verdict, the rectangle kept (kept: the crop after gp_frames_trim) and the corners' colours
+std::string gp_identify_json(const std::string &path, int W, int H, int orientation, const GpTrim *trim, const GpTrimReport *r,
+                             int verdict, const GpXform *kept);
 
 // --auto-level / --level / --gamma / --negate: frames[i] changed in place on st (--auto-level measures inside xf[i]'s
 // crop, then waits for st).  -1: a CUDA error (err).

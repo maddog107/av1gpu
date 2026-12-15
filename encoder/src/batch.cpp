@@ -569,6 +569,8 @@ int run_batch_mode(const GpConfig &cfg, const std::string &list, const std::stri
     std::atomic<bool> ingestDrained{false}, fbDone{false};
     std::atomic<int> cpuFallbackA{(int)bad.size()}, gpuFallbackA{0};   // skipped (list lines with a bad option too), via CPU decode
     std::atomic<int> trimCutA{0}, trimBlankA{0};   // --trim: images encoded trimmed, images skipped as blank
+    std::atomic<int> identifiedA{0};                // --identify: images printed
+    std::mutex printMu;                             // --identify: one line at a time on stdout
     std::atomic<int> encLive{0};    // encoder threads running; 0 with ingestDrained = no encoder will take frames any more
     // GP_FALLBACK_WORKERS (default: one per CPU) threads decode + upload fallback images as soon as ingest reports them.
     // Decoded frames wait on the GPU for an encoder: at most GP_FALLBACK_QUEUE_MP megapixels of them (default
@@ -821,6 +823,30 @@ int run_batch_mode(const GpConfig &cfg, const std::string &list, const std::stri
             }
             if (!fbHeld.empty()) fbCv.notify_all();   // room in the fallback queue
             takeIngest(-1);
+            bool identified = false;
+            if (!fin.empty() && cfg.identify) {
+                // --identify: each frame's size and (--trim) measurement on stdout; nothing is encoded, so the frames
+                // leave the job here and their buffers are released below
+                std::vector<int> verdict(fin.size(), GP_TRIM_WHOLE);
+                std::vector<GpTrimReport> report;
+                if (cfg.trim.on && gp_frames_trim(fin, xfin, cfg.trim, s, verdict, eerr, &job->afin, &report)) { fprintf(stderr, "trim: %s\n", eerr.c_str()); encFail++; delete job; return; }
+                std::string lines;
+                for (size_t i = 0; i < fin.size(); i++) {
+                    lines += gp_identify_json(srcs[i], fin[i].W, fin[i].H, job->orients[i], &cfg.trim,
+                                              report.empty() ? nullptr : &report[i], verdict[i], &xfin[i]);
+                    lines += '\n';
+                    if (verdict[i] == GP_TRIM_CUT) trimCutA++;
+                    if (verdict[i] == GP_TRIM_BLANK) trimBlankA++;
+                }
+                {
+                    std::lock_guard<std::mutex> lk(printMu);
+                    fputs(lines.c_str(), stdout);
+                    fflush(stdout);
+                }
+                identifiedA += (int)fin.size();
+                fin.clear(); xfin.clear(); srcs.clear(); job->iccs.clear(); job->orients.clear(); job->names.clear(); job->afin.clear();
+                identified = true;
+            }
             if (!fin.empty() && cfg.trim.on) {
                 // --trim: the box of each frame (one launch, then a wait for this stream), the kept crop in xfin; blank
                 // frames (--skip-blank) leave the batch here
@@ -888,7 +914,7 @@ int run_batch_mode(const GpConfig &cfg, const std::string &list, const std::stri
                     if (fbReady.empty()) return;
                 }
                 if (encFail) return;
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));   // fallback frames still being decoded
+                if (!identified) std::this_thread::sleep_for(std::chrono::milliseconds(5));   // fallback frames still being decoded
                 continue;
             }
             GpTimes tm;
@@ -1071,7 +1097,9 @@ int run_batch_mode(const GpConfig &cfg, const std::string &list, const std::stri
             "CPU %.0f ms = %.2f cores; skipped (unsupported): %d; WebP/PNG via CPU decode: %d; write failures %d\n",
             (unsigned long long)A.images, mp, wall, A.images * 1e3 / wall, mp * 1e3 / wall, (unsigned long long)A.batches,
             A.bytes / 1e6, A.pixels ? A.bytes * 8.0 / A.pixels : 0.0, cpu, cpu / wall, cpuFallback, gpuFallback, failures);
-    if (cfg.trim.on) fprintf(stderr, "[av1gpu] trim: %d images trimmed, %d skipped as blank\n", trimCutA.load(), trimBlankA.load());
+    if (cfg.identify) fprintf(stderr, "[av1gpu] identify: %d images measured%s\n", identifiedA.load(),
+                              cfg.trim.on ? (", " + std::to_string(trimCutA.load()) + " to trim, " + std::to_string(trimBlankA.load()) + " blank").c_str() : "");
+    else if (cfg.trim.on) fprintf(stderr, "[av1gpu] trim: %d images trimmed, %d skipped as blank\n", trimCutA.load(), trimBlankA.load());
     if (A.dpRepaired) gp_warn_dp_net(nullptr, A.dpRepaired);   // (the inputs were named as they were encoded)
     fprintf(stderr,
             "[av1gpu] stage ms: ingest wait %.1f | gpu setup %.1f analysis %.1f dp %.1f recon %.1f pack %.1f postfilter %.1f download %.1f "

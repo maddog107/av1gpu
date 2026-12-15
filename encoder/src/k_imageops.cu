@@ -95,7 +95,10 @@ __device__ Rgba trim_rgb(const GpTrimFrame &f, int x, int y) {
 // bottom-left).  pass 1, after pass 0: ImageMagick's fourth rule, a pixel left of the right edge that differs from the
 // bottom-right corner extends the bottom too (GetImageBoundingBox; it counts where the bottom-left corner's colour runs
 // along the bottom edge and the bottom-right's does not)
-template <typename T>
+//
+// SPECK (--trim-specks): a pixel's difference from corner k counts only where its cell keeps the ink of corner k
+// (k_speck_keep); without it the kernel is the one before the option
+template <typename T, bool SPECK>
 __global__ void k_trim_measure(const GpTrimFrame *frames, float thr, GpTrimBox *boxes, int pass) {
     const GpTrimFrame f = frames[blockIdx.y];
     const int y0 = blockIdx.x * kTrimRows;
@@ -112,14 +115,19 @@ __global__ void k_trim_measure(const GpTrimFrame *frames, float thr, GpTrimBox *
     const int right = pass ? boxes[blockIdx.y].right : 0;
     for (int y = y0; y < min(y0 + kTrimRows, f.h); y++)
         for (int x = threadIdx.x; x < f.w; x += blockDim.x) {
+            int keep = 15;
+            if (SPECK) {
+                keep = f.ink[(size_t)(y / f.cell) * f.gw + x / f.cell] >> 4;
+                if (!keep) continue;
+            }
             const Rgba p = trim_rgb<T>(f, f.x0 + x, f.y0 + y);
             if (pass) {
-                if (x < right && trim_differs(p, corner[3], thr)) b = max(b, y);
+                if (x < right && (keep & 8) && trim_differs(p, corner[3], thr)) b = max(b, y);
                 continue;
             }
-            if (trim_differs(p, corner[0], thr)) { l = min(l, x); t = min(t, y); }
-            if (trim_differs(p, corner[1], thr)) r = max(r, x);
-            if (trim_differs(p, corner[2], thr)) b = max(b, y);
+            if ((keep & 1) && trim_differs(p, corner[0], thr)) { l = min(l, x); t = min(t, y); }
+            if ((keep & 2) && trim_differs(p, corner[1], thr)) r = max(r, x);
+            if ((keep & 4) && trim_differs(p, corner[2], thr)) b = max(b, y);
         }
     if (l != INT_MAX) { atomicMin(&sL, l); atomicMin(&sT, t); }
     if (r >= 0) atomicMax(&sR, r);
@@ -134,7 +142,68 @@ __global__ void k_trim_measure(const GpTrimFrame *frames, float thr, GpTrimBox *
     if (!pass && blockIdx.x == 0 && threadIdx.x < 4) {
         const Rgba &c = corner[threadIdx.x];
         o->light[threadIdx.x] = 50.f * (fmaxf(c.r, fmaxf(c.g, c.b)) + fminf(c.r, fminf(c.g, c.b)));
+        o->rgb[threadIdx.x][0] = c.r;
+        o->rgb[threadIdx.x][1] = c.g;
+        o->rgb[threadIdx.x][2] = c.b;
     }
+}
+
+// --trim-specks, step 1: one thread per cell of the window (f.cell x f.cell pixels; the last row and column of cells
+// may be smaller), bit k set where a pixel of the cell differs from corner k as k_trim_measure compares them
+template <typename T>
+__global__ void k_speck_cells(const GpTrimFrame *frames, float thr) {
+    const GpTrimFrame f = frames[blockIdx.y];
+    __shared__ Rgba corner[4];
+    if (threadIdx.x < 4) {
+        const int cx = f.x0 + ((threadIdx.x & 1) ? f.w - 1 : 0), cy = f.y0 + ((threadIdx.x & 2) ? f.h - 1 : 0);
+        corner[threadIdx.x] = trim_rgb<T>(f, cx, cy);
+    }
+    __syncthreads();
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= f.gw * f.gh) return;
+    const int gx = i % f.gw, gy = i / f.gw;
+    const int x0 = gx * f.cell, y0 = gy * f.cell, x1 = min(x0 + f.cell, f.w), y1 = min(y0 + f.cell, f.h);
+    int bits = 0;
+    for (int y = y0; y < y1 && bits != 15; y++)
+        for (int x = x0; x < x1 && bits != 15; x++) {
+            const Rgba p = trim_rgb<T>(f, f.x0 + x, f.y0 + y);
+            for (int k = 0; k < 4; k++)
+                if (!(bits >> k & 1) && trim_differs(p, corner[k], thr)) bits |= 1 << k;
+        }
+    f.ink[i] = (uint8_t)bits;
+}
+
+// step 2: bit k of dense[i], at least kSpeckDense of the cells within kSpeckReach of cell i (a square; cells outside
+// the window hold none) have bit k
+__global__ void k_speck_dense(const GpTrimFrame *frames) {
+    const GpTrimFrame f = frames[blockIdx.y];
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= f.gw * f.gh) return;
+    const int gx = i % f.gw, gy = i / f.gw;
+    int n[4] = {0, 0, 0, 0};
+    for (int y = max(0, gy - kSpeckReach); y <= min(f.gh - 1, gy + kSpeckReach); y++)
+        for (int x = max(0, gx - kSpeckReach); x <= min(f.gw - 1, gx + kSpeckReach); x++) {
+            const int b = f.ink[(size_t)y * f.gw + x];
+            for (int k = 0; k < 4; k++) n[k] += b >> k & 1;
+        }
+    int d = 0;
+    for (int k = 0; k < 4; k++)
+        if (n[k] >= kSpeckDense) d |= 1 << k;
+    f.dense[i] = (uint8_t)d;
+}
+
+// step 3: the ink of cell i counts for corner k (bit 4 + k) when the cell has bit k and a cell within kSpeckReach is
+// dense in it: a speck far from other ink drops out, the thin or broken lines beside dense ink stay
+__global__ void k_speck_keep(const GpTrimFrame *frames) {
+    const GpTrimFrame f = frames[blockIdx.y];
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= f.gw * f.gh) return;
+    const int gx = i % f.gw, gy = i / f.gw;
+    const int ink = f.ink[i] & 15;
+    int near = 0;
+    for (int y = max(0, gy - kSpeckReach); ink && y <= min(f.gh - 1, gy + kSpeckReach); y++)
+        for (int x = max(0, gx - kSpeckReach); x <= min(f.gw - 1, gx + kSpeckReach); x++) near |= f.dense[(size_t)y * f.gw + x];
+    f.ink[i] = (uint8_t)(ink | (ink & near) << 4);
 }
 
 // --grayscale / --colorspace Gray: the gray value of each pixel written over its Y sample (in place: each thread reads
@@ -182,6 +251,48 @@ __device__ float tone_v(float v, const GpToneMap &m) {
     }
     return m.negate ? 1.f - v : v;
 }
+// --brightness-contrast, --sigmoidal-contrast, --modulate (after the map's per-channel part, in this order), on the
+// pixel's RGB clipped to 0..1 as ImageMagick holds it
+__device__ void tone_extra(Rgba &p, const GpToneMap &m) {
+    float c[3] = {fminf(fmaxf(p.r, 0.f), 1.f), fminf(fmaxf(p.g, 0.f), 1.f), fminf(fmaxf(p.b, 0.f), 1.f)};
+    for (int k = 0; k < 3; k++) {
+        if (m.bc) c[k] = fminf(fmaxf((c[k] - m.bcO) * m.bcS + 0.5f, 0.f), 1.f);
+        if (m.sigA > 0.f) c[k] = fminf(fmaxf((tanhf(0.5f * m.sigA * (c[k] - m.sigB)) - m.sig0) / (m.sig1 - m.sig0), 0.f), 1.f);
+    }
+    if (m.mod) {
+        // ImageMagick's ConvertRGBToHSL / ConvertHSLToRGB (gem.c), hue in turns
+        const float mx = fmaxf(c[0], fmaxf(c[1], c[2])), mn = fminf(c[0], fminf(c[1], c[2])), d = mx - mn;
+        float l = 0.5f * (mx + mn), h = 0.f, sat = 0.f;
+        if (d > 0.f) {
+            if (fabsf(mx - c[0]) < 1e-12f) { h = (c[1] - c[2]) / d; if (c[1] < c[2]) h += 6.f; }
+            else if (fabsf(mx - c[1]) < 1e-12f) h = 2.f + (c[2] - c[0]) / d;
+            else h = 4.f + (c[0] - c[1]) / d;
+            h /= 6.f;
+            sat = l <= 0.5f ? d / (2.f * l) : d / (2.f - 2.f * l);
+        }
+        h += m.modH;
+        sat *= m.modS;
+        l *= m.modB;
+        const float cc = l <= 0.5f ? 2.f * l * sat : (2.f - 2.f * l) * sat, lo = l - 0.5f * cc;
+        float hh = h * 6.f;
+        hh -= 6.f * floorf(hh / 6.f);
+        const float x = cc * (1.f - fabsf(hh - 2.f * floorf(hh / 2.f) - 1.f));
+        float r, g, b;
+        switch ((int)floorf(hh)) {
+            case 0: r = lo + cc; g = lo + x; b = lo; break;
+            case 1: r = lo + x; g = lo + cc; b = lo; break;
+            case 2: r = lo; g = lo + cc; b = lo + x; break;
+            case 3: r = lo; g = lo + x; b = lo + cc; break;
+            case 4: r = lo + x; g = lo; b = lo + cc; break;
+            case 5: r = lo + cc; g = lo; b = lo + x; break;
+            default: r = g = b = 0.f; break;
+        }
+        c[0] = fminf(fmaxf(r, 0.f), 1.f);
+        c[1] = fminf(fmaxf(g, 0.f), 1.f);
+        c[2] = fminf(fmaxf(b, 0.f), 1.f);
+    }
+    p.r = c[0]; p.g = c[1]; p.b = c[2];
+}
 // RGB (0..1) -> the frame's samples: YCbCr (BT.601 full range as the decoders write it; chroma unrounded, the caller
 // averages 4:2:0 chroma), identity / GBR, or YCgCo-Re
 template <typename T>
@@ -210,8 +321,9 @@ __device__ void tone_store(const GpTrimFrame &f, int x, int y, const Rgba &p, fl
 // pixels share one chroma sample).  f.p[1], f.p[2] are what to read: with f.up a copy, as a block reads its neighbours'
 // samples while they are written; du, dv what to write.  With f.up each luma comes from the pixel's upsampled RGB, as a
 // decoder sees it; the block's chroma gets the mean of its pixels' new chroma from the block's own sample, so that an
-// operation that leaves a colour alone leaves its sample alone
-template <typename T>
+// operation that leaves a colour alone leaves its sample alone.  EXTRA: m.extra (a separate instantiation, so that
+// without the newer operators the kernel compiles, and rounds, as it did before them)
+template <typename T, bool EXTRA>
 __global__ void k_tone(GpTrimFrame f, int aw, int ah, GpToneMap m, T *du, T *dv) {
     const int s = (f.mono || f.yuv444) ? 0 : 1;
     const int cx = blockIdx.x * blockDim.x + threadIdx.x, cy = blockIdx.y + blockIdx.z * gridDim.y;
@@ -224,12 +336,14 @@ __global__ void k_tone(GpTrimFrame f, int aw, int ah, GpToneMap m, T *du, T *dv)
         Rgba u = p;
         if (up) u = trim_px<T>(f, x, y, false);   // (before Y is written)
         p.r = tone_v(p.r, m); p.g = tone_v(p.g, m); p.b = tone_v(p.b, m);
+        if (EXTRA) tone_extra(p, m);
         float b1 = 0.f, r1 = 0.f;
         tone_store<T>(f, x, y, p, &b1, &r1);
         cb += b1;
         cr += r1;
         if (up) {
             u.r = tone_v(u.r, m); u.g = tone_v(u.g, m); u.b = tone_v(u.b, m);
+            if (EXTRA) tone_extra(u, m);
             tone_store<T>(f, x, y, u, &b1, &r1);
         }
     }
@@ -255,8 +369,10 @@ void gp_launch_tone(const GpTrimFrame &f, int aw, int ah, const GpToneMap &m, vo
     if (aw <= 0 || ah <= 0) return;
     const int s = (f.mono || f.yuv444) ? 0 : 1;
     const dim3 grid = tone_grid(((aw >> s) + 127) / 128, ah >> s);
-    if (f.in10) k_tone<uint16_t><<<grid, 128, 0, st>>>(f, aw, ah, m, (uint16_t *)du, (uint16_t *)dv);
-    else k_tone<uint8_t><<<grid, 128, 0, st>>>(f, aw, ah, m, (uint8_t *)du, (uint8_t *)dv);
+    if (f.in10 && m.extra) k_tone<uint16_t, true><<<grid, 128, 0, st>>>(f, aw, ah, m, (uint16_t *)du, (uint16_t *)dv);
+    else if (f.in10) k_tone<uint16_t, false><<<grid, 128, 0, st>>>(f, aw, ah, m, (uint16_t *)du, (uint16_t *)dv);
+    else if (m.extra) k_tone<uint8_t, true><<<grid, 128, 0, st>>>(f, aw, ah, m, (uint8_t *)du, (uint8_t *)dv);
+    else k_tone<uint8_t, false><<<grid, 128, 0, st>>>(f, aw, ah, m, (uint8_t *)du, (uint8_t *)dv);
 }
 
 void gp_launch_gray(const GpTrimFrame &f, int aw, int ah, int method, cudaStream_t st) {
@@ -266,11 +382,26 @@ void gp_launch_gray(const GpTrimFrame &f, int aw, int ah, int method, cudaStream
     else k_gray<uint8_t><<<grid, 128, 0, st>>>(f, aw, ah, method);
 }
 
-void gp_launch_trim_measure(const GpTrimFrame *dFrames, int n, int maxH, float thr, GpTrimBox *dBoxes, int in10, cudaStream_t st) {
+void gp_launch_trim_measure(const GpTrimFrame *dFrames, int n, int maxH, float thr, GpTrimBox *dBoxes, int in10, cudaStream_t st,
+                            bool specks) {
     if (n <= 0 || maxH <= 0) return;
     const dim3 grid((maxH + kTrimRows - 1) / kTrimRows, n);
     for (int pass = 0; pass < 2; pass++) {
-        if (in10) k_trim_measure<uint16_t><<<grid, 256, 0, st>>>(dFrames, thr, dBoxes, pass);
-        else k_trim_measure<uint8_t><<<grid, 256, 0, st>>>(dFrames, thr, dBoxes, pass);
+        if (specks) {
+            if (in10) k_trim_measure<uint16_t, true><<<grid, 256, 0, st>>>(dFrames, thr, dBoxes, pass);
+            else k_trim_measure<uint8_t, true><<<grid, 256, 0, st>>>(dFrames, thr, dBoxes, pass);
+        } else {
+            if (in10) k_trim_measure<uint16_t, false><<<grid, 256, 0, st>>>(dFrames, thr, dBoxes, pass);
+            else k_trim_measure<uint8_t, false><<<grid, 256, 0, st>>>(dFrames, thr, dBoxes, pass);
+        }
     }
+}
+
+void gp_launch_trim_specks(const GpTrimFrame *dFrames, int n, int maxCells, float thr, int in10, cudaStream_t st) {
+    if (n <= 0 || maxCells <= 0) return;
+    const dim3 grid((maxCells + 255) / 256, n);
+    if (in10) k_speck_cells<uint16_t><<<grid, 256, 0, st>>>(dFrames, thr);
+    else k_speck_cells<uint8_t><<<grid, 256, 0, st>>>(dFrames, thr);
+    k_speck_dense<<<grid, 256, 0, st>>>(dFrames);
+    k_speck_keep<<<grid, 256, 0, st>>>(dFrames);
 }

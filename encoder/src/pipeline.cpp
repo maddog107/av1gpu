@@ -23,6 +23,7 @@ int gp_staged_prepare();
 
 #include <algorithm>
 #include <array>
+#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -1686,7 +1687,7 @@ int gp_frames_tone(std::vector<GpFrameIn> &frames, const std::vector<GpXform> &x
     // the frames to change (an identity leaves the planes as they are), and for 4:2:0 a copy of the chroma to read
     auto runs = [&](size_t i) {
         const GpToneMap &m = maps[i];
-        return frames[i].W > 0 && (m.s != 1.f || m.o != 0.f || m.e != 1.f || m.negate);
+        return frames[i].W > 0 && (m.s != 1.f || m.o != 0.f || m.e != 1.f || m.negate || m.extra);
     };
     auto chromaBytes = [&](const GpFrameIn &f) {   // one plane, padding included
         return (size_t)f.spitch[1] * (f.ah >> 1) * (f.bitDepth == 10 ? 2 : 1);
@@ -1736,8 +1737,10 @@ void gp_frames_gray(std::vector<GpFrameIn> &frames, int method, cudaStream_t st)
 }
 
 int gp_frames_trim(const std::vector<GpFrameIn> &frames, std::vector<GpXform> &xf, const GpTrim &t, cudaStream_t st,
-                   std::vector<int> &verdict, std::string &err, const std::vector<GpFrameIn> *alpha) {
+                   std::vector<int> &verdict, std::string &err, const std::vector<GpFrameIn> *alpha,
+                   std::vector<GpTrimReport> *report) {
     verdict.assign(frames.size(), GP_TRIM_WHOLE);
+    if (report) report->assign(frames.size(), GpTrimReport());
     std::vector<GpTrimFrame> tf;
     std::vector<size_t> at;   // frame of each tf entry
     for (size_t i = 0; i < frames.size() && i < xf.size(); i++) {
@@ -1758,6 +1761,12 @@ int gp_frames_trim(const std::vector<GpFrameIn> &frames, std::vector<GpXform> &x
         int kx, ky, kw, kh;
         const size_t i = at[k];
         verdict[i] = gp_trim_decide(t, tf[k].w, tf[k].h, boxes[k], &kx, &ky, &kw, &kh);
+        if (report) {
+            GpTrimReport &r = (*report)[i];
+            r.measured = true;
+            r.x0 = tf[k].x0; r.y0 = tf[k].y0; r.w = tf[k].w; r.h = tf[k].h;
+            r.box = boxes[k];
+        }
         if (verdict[i] != GP_TRIM_CUT) continue;
         xf[i].cx = tf[k].x0 + kx;
         xf[i].cy = tf[k].y0 + ky;
@@ -1765,6 +1774,52 @@ int gp_frames_trim(const std::vector<GpFrameIn> &frames, std::vector<GpXform> &x
         xf[i].ch = kh;
     }
     return 0;
+}
+
+std::string gp_identify_json(const std::string &path, int W, int H, int orientation, const GpTrim *trim, const GpTrimReport *r,
+                             int verdict, const GpXform *kept) {
+    std::string j = "{\"file\":\"";
+    for (unsigned char c : path) {
+        if (c == '"' || c == '\\') { j += '\\'; j += (char)c; }
+        else if (c < 0x20) { char u[8]; snprintf(u, sizeof u, "\\u%04x", c); j += u; }
+        else j += (char)c;
+    }
+    char b[256];
+    snprintf(b, sizeof b, "\",\"width\":%d,\"height\":%d,\"orientation\":%d", W, H, orientation);
+    j += b;
+    if (trim && trim->on) {
+        j += ",\"trim\":{\"verdict\":\"";
+        j += verdict == GP_TRIM_CUT ? "cut" : verdict == GP_TRIM_BLANK ? "blank" : "whole";
+        j += "\"";
+        if (r && r->measured) {
+            // the box as gp_trim_decide reads it (an empty one: null)
+            const GpTrimBox &m = r->box;
+            const int left = m.left == INT_MAX ? r->w : m.left, top = m.top == INT_MAX ? r->h : m.top;
+            const int bw = std::max(m.right, 0) - left + 1, bh = std::max(m.bottom, 0) - top + 1;
+            if (m.left == INT_MAX || bw <= 0 || bh <= 0) j += ",\"box\":null";
+            else {
+                snprintf(b, sizeof b, ",\"box\":\"%dx%d+%d+%d\"", bw, bh, r->x0 + left, r->y0 + top);
+                j += b;
+            }
+            if (kept && kept->cw > 0) snprintf(b, sizeof b, ",\"keep\":\"%dx%d+%d+%d\"", kept->cw, kept->ch, kept->cx, kept->cy);
+            else snprintf(b, sizeof b, ",\"keep\":\"%dx%d+%d+%d\"", r->w, r->h, r->x0, r->y0);
+            j += b;
+            if (trim->specks()) {
+                snprintf(b, sizeof b, ",\"speck_cell\":%d", gp_speck_cell(*trim, r->w, r->h));
+                j += b;
+            }
+            j += ",\"corners\":[";
+            for (int c = 0; c < 4; c++) {
+                snprintf(b, sizeof b, "%s{\"rgb\":[%.6g,%.6g,%.6g],\"lightness\":%.6g}", c ? "," : "", m.rgb[c][0] * 255.0,
+                         m.rgb[c][1] * 255.0, m.rgb[c][2] * 255.0, m.light[c]);
+                j += b;
+            }
+            j += "]";
+        }
+        j += "}";
+    }
+    j += "}";
+    return j;
 }
 
 GpConfig gp_alpha_config(const GpConfig &c) {
