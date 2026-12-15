@@ -182,7 +182,7 @@ static void usage(FILE *to = stderr) {
             "                          s(x) = tanh(C / 2 (x - M)); C 0..100, typically 3..10\n"
             "  --modulate B[,S[,H]]    ImageMagick's -modulate (percent, 100 = unchanged): HSL lightness times B / 100,\n"
             "                          saturation times S / 100, hue turned by (H - 100) / 200 of a turn (0 and 200: half a\n"
-            "                          turn)"
+            "                          turn)\n"
             "                          (these seven run on the GPU after --trim and before the resize, in this order, on the\n"
             "                          gamma-encoded RGB of each pixel, with 4:2:0 JPEG chroma upsampled as their decoders do\n"
             "                          and 4:2:0 chroma written as the mean of its 2x2 pixels'; at 4:2:0 from PNG / WebP, or\n"
