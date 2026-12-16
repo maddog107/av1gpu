@@ -513,6 +513,7 @@ but briefly: on the L4 a cold `av1gpu photo.jpg photo.avif` takes 0.38 s for a 2
 | `--grayscale METHOD`, `--colorspace Gray` | monochrome output: ImageMagick's `-grayscale` methods (`Rec601Luma`, `Rec709Luma`, `Average`, `Brightness`, `Lightness`, `RMS`); `--colorspace Gray` is `Rec709Luma`, as in ImageMagick 7 |
 | `--cpu-entropy` | entropy-code on the CPU (produces bytes identical to the GPU coder) |
 | `--identify` | encode nothing: print one JSON line per image (size, EXIF orientation; with `--trim` the box as ImageMagick's `%@`, the verdict and kept rectangle under the trim conditions, and the corner colours). Single image (no output file) or `--batch` (no `--outdir`) |
+| `--identify-chroma` | with `--identify`: also emit `chroma_p99` and `chroma_max` (0–255), the 99th-percentile and maximum reconstructed RGB pixel chroma `max(R, G, B) - min(R, G, B)` across the image (0 for monochrome inputs) |
 | `--stats` | print a JSON line with timings, throughput and CPU use |
 | `--debug-outputs` | also write `<out>.obu` and `<out>.recon.yuv` for decoder comparisons |
 | `--no-defaults` | start from the bare encoder instead of the defaults (research use) |

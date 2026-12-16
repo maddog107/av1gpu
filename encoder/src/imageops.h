@@ -79,6 +79,14 @@ int gp_trim_measure(const std::vector<GpTrimFrame> &frames, const GpTrim &t, cud
 // the margin added and clipped to the window).
 int gp_trim_decide(const GpTrim &t, int w, int h, const GpTrimBox &b, int *kx, int *ky, int *kw, int *kh);
 
+// --identify-chroma: 99th-percentile and maximum RGB pixel chroma max(R, G, B) - min(R, G, B), scaled to 0..255.
+struct GpChroma {
+    int p99 = 0;
+    int max = 0;
+};
+// Measure each frame's chroma histogram on st (one launch per bit depth, then a wait for st) and derive p99 / max.
+int gp_chroma_measure(const std::vector<GpTrimFrame> &frames, cudaStream_t st, std::vector<GpChroma> &out, std::string &err);
+
 // --grayscale METHOD / --colorspace Gray (= Rec709Luma): ImageMagick's -grayscale methods, on the gamma-encoded RGB.
 enum GpGray { GP_GRAY_NONE = 0, GP_GRAY_REC601, GP_GRAY_REC709, GP_GRAY_AVERAGE, GP_GRAY_BRIGHTNESS, GP_GRAY_LIGHTNESS, GP_GRAY_RMS };
 // "Rec601Luma", "Rec709Luma", "Average", "Brightness", "Lightness", "RMS" (any case) -> GpGray; 0: unknown
@@ -143,5 +151,8 @@ void gp_launch_tone_range(const GpTrimFrame &f, int *dRange, cudaStream_t st);
 void gp_launch_tone(const GpTrimFrame &f, int aw, int ah, const GpToneMap &m, void *du, void *dv, cudaStream_t st);
 // f's Y plane (aw x ah samples) replaced by the gray of each pixel (window fields of f unused)
 void gp_launch_gray(const GpTrimFrame &f, int aw, int ah, int method, cudaStream_t st);
+// --identify-chroma: 256-bin histogram of RGB pixel chroma (0..255) for each of the n frames into dHist[i * 256 + bin]
+// (dHist must be zeroed before the launch; all n frames of one launch share in10)
+void gp_launch_chroma_hist(const GpTrimFrame *dFrames, int n, int maxH, unsigned long long *dHist, int in10, cudaStream_t st);
 
 #endif

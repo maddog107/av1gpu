@@ -830,10 +830,13 @@ int run_batch_mode(const GpConfig &cfg, const std::string &list, const std::stri
                 std::vector<int> verdict(fin.size(), GP_TRIM_WHOLE);
                 std::vector<GpTrimReport> report;
                 if (cfg.trim.on && gp_frames_trim(fin, xfin, cfg.trim, s, verdict, eerr, &job->afin, &report)) { fprintf(stderr, "trim: %s\n", eerr.c_str()); encFail++; delete job; return; }
+                std::vector<GpChroma> chroma;
+                if (cfg.identifyChroma && gp_frames_chroma(fin, s, chroma, eerr)) { fprintf(stderr, "identify-chroma: %s\n", eerr.c_str()); encFail++; delete job; return; }
                 std::string lines;
                 for (size_t i = 0; i < fin.size(); i++) {
                     lines += gp_identify_json(srcs[i], fin[i].W, fin[i].H, job->orients[i], &cfg.trim,
-                                              report.empty() ? nullptr : &report[i], verdict[i], &xfin[i]);
+                                              report.empty() ? nullptr : &report[i], verdict[i], &xfin[i],
+                                              chroma.empty() ? nullptr : &chroma[i]);
                     lines += '\n';
                     if (verdict[i] == GP_TRIM_CUT) trimCutA++;
                     if (verdict[i] == GP_TRIM_BLANK) trimBlankA++;

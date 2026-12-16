@@ -166,6 +166,9 @@ static void usage(FILE *to = stderr) {
             "                          (as ImageMagick's -format %%@: WxH+X+Y in source pixels, null when there is none), the\n"
             "                          rectangle kept with the conditions and margin, and the four corners' RGB (0..255) and\n"
             "                          HSL lightness (%%)\n"
+            "  --identify-chroma       with --identify: also emit chroma_p99 and chroma_max (0..255), the 99th-percentile\n"
+            "                          and maximum reconstructed RGB pixel chroma max(R, G, B) - min(R, G, B) across the\n"
+            "                          image (0 for monochrome inputs)\n"
             "  --auto-level            stretch the smallest..largest R, G or B sample of the (cropped, trimmed) image to the\n"
             "                          full range (ImageMagick's -auto-level: channels together).  At 4:2:0 from PNG / WebP\n"
             "                          the range is read through the shared chroma, and one colour edge can set it, which\n"
@@ -541,6 +544,7 @@ static bool parse(int argc, char **argv, GpConfig &cfg, Opts &o) {
             }
         }
         else if (a == "--identify") cfg.identify = true;
+        else if (a == "--identify-chroma") cfg.identifyChroma = true;
         else if (a == "--fuzz" || a == "--trim-margin" || a == "--trim-limits" || a == "--trim-lightness" || a == "--skip-blank" ||
                  a == "--trim-specks") {
             const char *v = nxt();
@@ -632,6 +636,7 @@ static bool parse(int argc, char **argv, GpConfig &cfg, Opts &o) {
         if (!cfg.identify) o.out = pos[1];
     }
     if (cfg.identify && !o.outdir.empty()) { fprintf(stderr, "--identify writes no images: no --outdir\n"); return false; }
+    if (cfg.identifyChroma && !cfg.identify) { fprintf(stderr, "--identify-chroma needs --identify\n"); return false; }
     if (!smallPreset.empty()) {
         GpConfig cs = cfg;
         if (!apply_preset(cs, smallPreset.c_str())) { fprintf(stderr, "unknown small preset %s\n", smallPreset.c_str()); return false; }
@@ -788,7 +793,13 @@ static int run_single(const GpConfig &cfg0, const Opts &o) {
         }
     }
     if (cfg.identify && !cfg.trim.on) {   // --identify: the size, and nothing encoded
-        printf("%s\n", gp_identify_json(o.in, fin.W, fin.H, orientation, nullptr, nullptr, 0, nullptr).c_str());
+        std::vector<GpChroma> chroma;
+        if (cfg.identifyChroma && gp_frames_chroma({fin}, 0, chroma, err)) {
+            fprintf(stderr, "identify-chroma: %s\n", err.c_str());
+            return 1;
+        }
+        printf("%s\n", gp_identify_json(o.in, fin.W, fin.H, orientation, nullptr, nullptr, 0, nullptr,
+                                        cfg.identifyChroma ? &chroma[0] : nullptr).c_str());
         return 0;
     }
     if (cfg.xform.active() || cfg.trim.on || cfg.tone.on()) {
@@ -808,7 +819,13 @@ static int run_single(const GpConfig &cfg0, const Opts &o) {
             const std::vector<GpFrameIn> al = {afin};
             if (gp_frames_trim({fin}, tx, cfg.trim, 0, verdict, err, &al, &report)) { fprintf(stderr, "trim: %s\n", err.c_str()); return 1; }
             if (cfg.identify) {   // --identify: the measurement, and nothing encoded
-                printf("%s\n", gp_identify_json(o.in, fin.W, fin.H, orientation, &cfg.trim, &report[0], verdict[0], &tx[0]).c_str());
+                std::vector<GpChroma> chroma;
+                if (cfg.identifyChroma && gp_frames_chroma({fin}, 0, chroma, err)) {
+                    fprintf(stderr, "identify-chroma: %s\n", err.c_str());
+                    return 1;
+                }
+                printf("%s\n", gp_identify_json(o.in, fin.W, fin.H, orientation, &cfg.trim, &report[0], verdict[0], &tx[0],
+                                                cfg.identifyChroma ? &chroma[0] : nullptr).c_str());
                 return 0;
             }
             if (verdict[0] == GP_TRIM_BLANK) {

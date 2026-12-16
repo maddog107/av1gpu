@@ -95,6 +95,7 @@ struct GpConfig {
     GpXform xform;           // front ends: crop / fit-inside for every image (batch lines may override it)
     GpTrim trim;              // front ends: --trim (after the crop, before the resize) and its conditions
     bool identify = false;    // front ends: --identify: print each image's size and trim (gp_identify_json), encode none
+    bool identifyChroma = false;   // front ends: --identify-chroma: with --identify, also emit chroma_p99 and chroma_max
     int gray = 0;             // front ends: --grayscale / --colorspace Gray (GpGray): monochrome frames, after the resize
     GpTone tone;              // front ends: --auto-level / --level / --gamma / --negate, after the trim, before the resize
     double maxMp = 0;         // front ends: largest picture encoded, after crop / resize (--max-mp; 0: the front end's
@@ -263,11 +264,15 @@ struct GpTrimReport {
 int gp_frames_trim(const std::vector<GpFrameIn> &frames, std::vector<GpXform> &xf, const GpTrim &t, cudaStream_t st,
                    std::vector<int> &verdict, std::string &err, const std::vector<GpFrameIn> *alpha = nullptr,
                    std::vector<GpTrimReport> *report = nullptr);
-// --identify: one JSON line (no newline) for the source path of W x H with EXIF orientation: its size and, with --trim
-// (trim: the conditions; r: the measurement, NULL when there was none), the box in ImageMagick's %@ form (WxH+X+Y,
-// source pixels), the verdict, the rectangle kept (kept: the crop after gp_frames_trim) and the corners' colours
+// --identify-chroma: measure chroma_p99 and chroma_max across each frame on st (monochrome frames: 0, 0).
+int gp_frames_chroma(const std::vector<GpFrameIn> &frames, cudaStream_t st, std::vector<GpChroma> &chroma,
+                     std::string &err);
+// --identify: one JSON line (no newline) for the source path of W x H with EXIF orientation: its size, optional
+// chroma_p99 / chroma_max (--identify-chroma, NULL when off), and with --trim (trim: the conditions; r: the
+// measurement, NULL when there was none), the box in ImageMagick's %@ form (WxH+X+Y, source pixels), the verdict,
+// the rectangle kept (kept: the crop after gp_frames_trim) and the corners' colours
 std::string gp_identify_json(const std::string &path, int W, int H, int orientation, const GpTrim *trim, const GpTrimReport *r,
-                             int verdict, const GpXform *kept);
+                             int verdict, const GpXform *kept, const GpChroma *chroma = nullptr);
 
 // --auto-level / --level / --gamma / --negate: frames[i] changed in place on st (--auto-level measures inside xf[i]'s
 // crop, then waits for st).  -1: a CUDA error (err).
