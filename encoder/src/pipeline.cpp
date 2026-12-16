@@ -1776,8 +1776,24 @@ int gp_frames_trim(const std::vector<GpFrameIn> &frames, std::vector<GpXform> &x
     return 0;
 }
 
+int gp_frames_chroma(const std::vector<GpFrameIn> &frames, cudaStream_t st, std::vector<GpChroma> &chroma, std::string &err) {
+    chroma.assign(frames.size(), GpChroma{});
+    std::vector<GpTrimFrame> tf;
+    std::vector<size_t> at;
+    for (size_t i = 0; i < frames.size(); i++) {
+        const GpFrameIn &f = frames[i];
+        if (f.W <= 0 || f.H <= 0 || f.mono) continue;
+        tf.push_back(rgb_view(f, 0, 0, f.W, f.H));
+        at.push_back(i);
+    }
+    std::vector<GpChroma> res;
+    if (gp_chroma_measure(tf, st, res, err)) return -1;
+    for (size_t k = 0; k < tf.size(); k++) chroma[at[k]] = res[k];
+    return 0;
+}
+
 std::string gp_identify_json(const std::string &path, int W, int H, int orientation, const GpTrim *trim, const GpTrimReport *r,
-                             int verdict, const GpXform *kept) {
+                             int verdict, const GpXform *kept, const GpChroma *chroma) {
     std::string j = "{\"file\":\"";
     for (unsigned char c : path) {
         if (c == '"' || c == '\\') { j += '\\'; j += (char)c; }
@@ -1787,6 +1803,10 @@ std::string gp_identify_json(const std::string &path, int W, int H, int orientat
     char b[256];
     snprintf(b, sizeof b, "\",\"width\":%d,\"height\":%d,\"orientation\":%d", W, H, orientation);
     j += b;
+    if (chroma) {
+        snprintf(b, sizeof b, ",\"chroma_p99\":%d,\"chroma_max\":%d", chroma->p99, chroma->max);
+        j += b;
+    }
     if (trim && trim->on) {
         j += ",\"trim\":{\"verdict\":\"";
         j += verdict == GP_TRIM_CUT ? "cut" : verdict == GP_TRIM_BLANK ? "blank" : "whole";

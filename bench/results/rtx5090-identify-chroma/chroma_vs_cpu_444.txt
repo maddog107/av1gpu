@@ -1,0 +1,10 @@
+colour1     70 pages  GPU  1.29 s  CPU  2.22 s   p99 min/median/max 0/88/173  max 0/145/215   p99 <= 12: 1   |diff| p99 {0: 70}  max {0: 70}
+colour2     53 pages  GPU  1.10 s  CPU  1.09 s   p99 min/median/max 0/108/186  max 22/198/222   p99 <= 12: 3   |diff| p99 {0: 53}  max {0: 53}
+colour3     71 pages  GPU  1.45 s  CPU  2.95 s   p99 min/median/max 3/109/171  max 9/186/240   p99 <= 12: 2   |diff| p99 {0: 71}  max {0: 71}
+colour4     69 pages  GPU  1.14 s  CPU  1.47 s   p99 min/median/max 0/218/254  max 12/255/255   p99 <= 12: 1   |diff| p99 {0: 68, 1: 1}  max {0: 69}
+manga1     171 pages  GPU  1.45 s  CPU  2.10 s   p99 min/median/max 0/0/229  max 0/0/255   p99 <= 12: 170   |diff| p99 {0: 171}  max {0: 171}
+manga2     249 pages  GPU  2.01 s  CPU  5.77 s   p99 min/median/max 2/195/247  max 9/255/255   p99 <= 12: 1   |diff| p99 {0: 249}  max {0: 249}
+scans2     220 pages  GPU  1.81 s  CPU  4.78 s   p99 min/median/max 0/233/255  max 5/255/255   p99 <= 12: 4   |diff| p99 {0: 214, 1: 6}  max {0: 219, 1: 1}
+novel1     352 pages  GPU  2.27 s  CPU  4.32 s   p99 min/median/max 0/120/206  max 0/182/224   p99 <= 12: 12   |diff| p99 {0: 352}  max {0: 352}
+scans1     443 pages  GPU  2.23 s  CPU  7.94 s   p99 min/median/max 0/0/230  max 0/0/252   p99 <= 12: 430   |diff| p99 {0: 443}  max {0: 443}
+ALL |diff| p99 {0: 1691, 1: 7}  max {0: 1697, 1: 1}

@@ -1,0 +1,58 @@
+ok   plain --identify unchanged: {'file': '/tmp/av1g_chroma_9yh9wbua/solid.png', 'width': 100, 'height': 100, 'orientation': 1}
+ok   mono PNG -> 0, 0: {'file': '/tmp/av1g_chroma_9yh9wbua/mono.png', 'width': 100, 'height': 100, 'orientation': 1, 'chroma_p99': 0, 'chroma_max': 0}
+ok   neutral RGB PNG -> 0, 0: {'file': '/tmp/av1g_chroma_9yh9wbua/gray_rgb.png', 'width': 100, 'height': 100, 'orientation': 1, 'chroma_p99': 0, 'chroma_max': 0}
+ok   solid colour (4:2:0 8-bit): {'file': '/tmp/av1g_chroma_9yh9wbua/solid.png', 'width': 100, 'height': 100, 'orientation': 1, 'chroma_p99': 180, 'chroma_max': 180}
+ok   solid colour --yuv 444: {'file': '/tmp/av1g_chroma_9yh9wbua/solid.png', 'width': 100, 'height': 100, 'orientation': 1, 'chroma_p99': 180, 'chroma_max': 180}
+ok   solid colour --depth 10: {'file': '/tmp/av1g_chroma_9yh9wbua/solid.png', 'width': 100, 'height': 100, 'orientation': 1, 'chroma_p99': 180, 'chroma_max': 180}
+ok   solid colour --yuv 444 --depth 10: {'file': '/tmp/av1g_chroma_9yh9wbua/solid.png', 'width': 100, 'height': 100, 'orientation': 1, 'chroma_p99': 180, 'chroma_max': 180}
+ok   solid colour --lossless: {'file': '/tmp/av1g_chroma_9yh9wbua/solid.png', 'width': 100, 'height': 100, 'orientation': 1, 'chroma_p99': 180, 'chroma_max': 180}
+ok   solid colour --lossless --ycgco-re: {'file': '/tmp/av1g_chroma_9yh9wbua/solid.png', 'width': 100, 'height': 100, 'orientation': 1, 'chroma_p99': 180, 'chroma_max': 180}
+ok   0.5% red lossless -> p99=0, max=255: {'file': '/tmp/av1g_chroma_9yh9wbua/sparse.png', 'width': 100, 'height': 100, 'orientation': 1, 'chroma_p99': 0, 'chroma_max': 255}
+ok   0.5% red 4:4:4 -> p99=0, max>=250: {'file': '/tmp/av1g_chroma_9yh9wbua/sparse.png', 'width': 100, 'height': 100, 'orientation': 1, 'chroma_p99': 0, 'chroma_max': 254}
+ok   2% red lossless -> p99=255, max=255: {'file': '/tmp/av1g_chroma_9yh9wbua/dense.png', 'width': 100, 'height': 100, 'orientation': 1, 'chroma_p99': 255, 'chroma_max': 255}
+ok   2% red 4:2:0 -> p99>=250, max>=250: {'file': '/tmp/av1g_chroma_9yh9wbua/dense.png', 'width': 100, 'height': 100, 'orientation': 1, 'chroma_p99': 254, 'chroma_max': 254}
+ok   --identify-chroma with --trim: {'file': '/tmp/av1g_chroma_9yh9wbua/dense.png', 'width': 100, 'height': 100, 'orientation': 1, 'chroma_p99': 254, 'chroma_max': 254, 'trim': {'verdict': 'cut', 'box': '20x10+10+10', 'keep': '20x10+10+10', 'corners': [{'rgb': [128, 128, 128], 'lightness': 50.1961}, {'rgb': [128, 128, 128], 'lightness': 50.1961}, {'rgb': [128, 128, 128], 'lightness': 50.1961}, {'rgb': [128, 128, 128], 'lightness': 50.1961}]}}
+ok   --batch --identify --identify-chroma: {'solid.png': (180, 180), 'mono.png': (0, 0), 'gray_rgb.png': (0, 0), 'dense.png': (254, 254), 'sparse.png': (0, 254)}
+ok   --batch --identify --identify-chroma writes nothing
+ok   --batch plain --identify omits chroma fields
+ok   error: --identify-chroma without --identify: 2
+ok   error: --batch --identify-chroma without --identify: 2
+ok   line without the fields = plain --identify's : {"file":"/tmp/av1g_chroma_9yh9wbua/dense.png","width":100,"height":100,"orientation":1,"chroma_p99":254,"chroma_max":254}
+ok   line without the fields = plain --identify's --trim --fuzz 10%: {"file":"/tmp/av1g_chroma_9yh9wbua/dense.png","width":100,"height":100,"orientation":1,"chroma_p99":254,"chroma_max":254,"trim":{"verdict":"cut","box":"20x10+10+10","keep":"20x10+10+10","corners":[{"rgb":[128,128,128],"lightness":50.1961},{"rgb":[128,128,128],"lightness":50.1961},{"rgb":[128,128,128],"lightness":50.1961},{"rgb":[128,128,128],"lightness":50.1961}]}}
+ok   --crop does not change them: (255, 255)
+ok   noise 1x1 --lossless: (30, 30), want (30, 30)
+ok   noise 1x1 --lossless --ycgco-re: (30, 30), want (30, 30)
+ok   noise 1x9 --lossless: (94, 94), want (94, 94)
+ok   noise 1x9 --lossless --ycgco-re: (94, 94), want (94, 94)
+ok   noise 9x1 --lossless: (80, 80), want (80, 80)
+ok   noise 9x1 --lossless --ycgco-re: (80, 80), want (80, 80)
+ok   noise 2x3 --lossless: (99, 99), want (99, 99)
+ok   noise 2x3 --lossless --ycgco-re: (99, 99), want (99, 99)
+ok   noise 255x5 --lossless: (101, 121), want (101, 121)
+ok   noise 255x5 --lossless --ycgco-re: (101, 121), want (101, 121)
+ok   noise 257x4 --lossless: (84, 106), want (84, 106)
+ok   noise 257x4 --lossless --ycgco-re: (84, 106), want (84, 106)
+ok   noise 313x211 --lossless: (83, 103), want (83, 103)
+ok   noise 313x211 --lossless --ycgco-re: (83, 103), want (83, 103)
+ok   noise 7x4099 --lossless: (112, 130), want (112, 130)
+ok   noise 7x4099 --lossless --ycgco-re: (112, 130), want (112, 130)
+ok   RGBA: the colour planes' chroma: (140, 140)
+ok   100 of 10000 pixels red: (0, 255), want (0, 255)
+ok   101 of 10000 pixels red: (255, 255), want (255, 255)
+ok   batch of mixed sizes: {}
+ok   batch of mixed sizes, reversed: {}
+ok   gray JPEG tagged 11, nvJPEG: (0, 0)
+ok   gray JPEG tagged 22, nvJPEG: (0, 0)
+ok   gray JPEG tagged 21, nvJPEG: (0, 0)
+ok   gray JPEG tagged 12, nvJPEG: (0, 0)
+ok   ycc_2x2_1x1_1x1_333x257 (4:2:0), nvJPEG: (205, 227), want (205, 227)
+ok   ycc_2x2_1x1_1x1_333x257 --yuv 444, nvJPEG: (205, 227), want (205, 227)
+ok   ycc_1x1_1x1_1x1_333x257 --yuv 444, nvJPEG: (208, 226), want (208, 226)
+ok   gray JPEG tagged 11, CPU route: (0, 0)
+ok   gray JPEG tagged 22, CPU route: (0, 0)
+ok   gray JPEG tagged 21, CPU route: (0, 0)
+ok   gray JPEG tagged 12, CPU route: (0, 0)
+ok   ycc_2x2_1x1_1x1_333x257 (4:2:0), CPU route: (205, 227), want (205, 227)
+ok   ycc_2x2_1x1_1x1_333x257 --yuv 444, CPU route: (205, 227), want (205, 227)
+ok   ycc_1x1_1x1_1x1_333x257 --yuv 444, CPU route: (208, 226), want (208, 226)
+PASS

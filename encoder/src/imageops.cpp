@@ -345,3 +345,66 @@ int gp_trim_decide(const GpTrim &t, int w, int h, const GpTrimBox &b, int *kx, i
     *kh = std::min(h, top + bh + m) - *ky;
     return *kw == w && *kh == h ? GP_TRIM_WHOLE : GP_TRIM_CUT;
 }
+
+int gp_chroma_measure(const std::vector<GpTrimFrame> &frames, cudaStream_t st, std::vector<GpChroma> &out, std::string &err) {
+    const size_t n = frames.size();
+    out.assign(n, GpChroma{});
+    if (!n) return 0;
+    std::vector<size_t> order;
+    order.reserve(n);
+    for (int g = 0; g < 2; g++)
+        for (size_t i = 0; i < n; i++)
+            if (frames[i].in10 == g) order.push_back(i);
+    std::vector<GpTrimFrame> hf(n);
+    for (size_t k = 0; k < n; k++) hf[k] = frames[order[k]];
+    const size_t histBytes = n * 256 * sizeof(unsigned long long);
+    std::vector<unsigned long long> hHist(n * 256, 0);
+    GpTrimFrame *df = nullptr;
+    unsigned long long *dHist = nullptr;
+    cudaError_t e = cudaMallocAsync((void **)&df, n * sizeof(GpTrimFrame), st);
+    if (e == cudaSuccess) e = cudaMallocAsync((void **)&dHist, histBytes, st);
+    if (e == cudaSuccess) e = cudaMemcpyAsync(df, hf.data(), n * sizeof(GpTrimFrame), cudaMemcpyHostToDevice, st);
+    if (e == cudaSuccess) e = cudaMemsetAsync(dHist, 0, histBytes, st);
+    if (e == cudaSuccess) {
+        for (size_t k0 = 0; k0 < n;) {
+            size_t k1 = k0;
+            int maxH = 0;
+            while (k1 < n && hf[k1].in10 == hf[k0].in10) {
+                maxH = std::max(maxH, hf[k1].h);
+                k1++;
+            }
+            gp_launch_chroma_hist(df + k0, (int)(k1 - k0), maxH, dHist + k0 * 256, hf[k0].in10, st);
+            k0 = k1;
+        }
+        e = cudaGetLastError();
+    }
+    if (e == cudaSuccess) e = cudaMemcpyAsync(hHist.data(), dHist, histBytes, cudaMemcpyDeviceToHost, st);
+    if (df) cudaFreeAsync(df, st);
+    if (dHist) cudaFreeAsync(dHist, st);
+    if (e == cudaSuccess) e = cudaStreamSynchronize(st);
+    if (e != cudaSuccess) {
+        cudaGetLastError();
+        err = std::string("CUDA: ") + cudaGetErrorString(e) + " (--identify-chroma)";
+        return -1;
+    }
+    for (size_t k = 0; k < n; k++) {
+        const unsigned long long *h = &hHist[k * 256];
+        unsigned long long total = 0;
+        int cmax = 0;
+        for (int c = 0; c < 256; c++) {
+            total += h[c];
+            if (h[c] > 0) cmax = c;
+        }
+        int cp99 = 0;
+        if (total > 0) {
+            const unsigned long long target = (99ull * total + 99ull) / 100ull;
+            unsigned long long cum = 0;
+            for (int c = 0; c < 256; c++) {
+                cum += h[c];
+                if (cum >= target) { cp99 = c; break; }
+            }
+        }
+        out[order[k]] = GpChroma{cp99, cmax};
+    }
+    return 0;
+}

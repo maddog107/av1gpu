@@ -513,6 +513,7 @@ but briefly: on the L4 a cold `av1gpu photo.jpg photo.avif` takes 0.38 s for a 2
 | `--grayscale METHOD`, `--colorspace Gray` | monochrome output: ImageMagick's `-grayscale` methods (`Rec601Luma`, `Rec709Luma`, `Average`, `Brightness`, `Lightness`, `RMS`); `--colorspace Gray` is `Rec709Luma`, as in ImageMagick 7 |
 | `--cpu-entropy` | entropy-code on the CPU (produces bytes identical to the GPU coder) |
 | `--identify` | encode nothing: print one JSON line per image (size, EXIF orientation; with `--trim` the box as ImageMagick's `%@`, the verdict and kept rectangle under the trim conditions, and the corner colours). Single image (no output file) or `--batch` (no `--outdir`) |
+| `--identify-chroma` | with `--identify`: also emit `chroma_p99` and `chroma_max` (0–255), the 99th-percentile and maximum reconstructed RGB pixel chroma `max(R, G, B) - min(R, G, B)` across the image (0 for monochrome inputs) |
 | `--stats` | print a JSON line with timings, throughput and CPU use |
 | `--debug-outputs` | also write `<out>.obu` and `<out>.recon.yuv` for decoder comparisons |
 | `--no-defaults` | start from the bare encoder instead of the defaults (research use) |
@@ -604,6 +605,10 @@ before. They follow ImageMagick's rules, reimplemented: no ImageMagick code is u
   ImageMagick's `%@`), the verdict and kept rectangle under the conditions, and the corners' colours. A converter can
   survey a book's pages on the card in one pass (a 1,000-page volume of PNGs in a few seconds) before it decides
   each crop, with the `crop=` list lines of a second call.
+  `--identify-chroma` adds how colourful each page is, to tell black-and-white pages from colour ones without a CPU
+  decode, at no measurable cost. With `--yuv 444` the values match libjpeg-turbo's decode to within 1; at the default
+  4:2:0 those of a 4:4:4 JPEG are approximate.
+  [Details](docs/RESULTS.md#identify-chroma-contributed-by-pickae).
 
 AVIF files made from JPEGs carry the source's ICC profile (PNG and WebP profiles are not read yet). As in libjpeg-turbo,
 a profile whose APP2 segments are repeated or missing is left out. EXIF orientation is signalled with `irot`/`imir`
