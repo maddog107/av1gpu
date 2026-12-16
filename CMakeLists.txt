@@ -300,7 +300,10 @@ if(AV1GPU_TESTS)
     # kept size); --brightness-contrast / --sigmoidal-contrast / --modulate against their formulas and ImageMagick; then
     # decoder identity on frames trimmed past specks and tone-mapped with the three
     add_test(NAME trim_specks COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/trim_specks_test.py --bin $<TARGET_FILE:av1gpu>)
-    add_test(NAME identify_chroma COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/identify_chroma_test.py --bin $<TARGET_FILE:av1gpu>)
+    # --identify-chroma: both fields against the same statistic of the PNGs' pixels and of libjpeg-turbo's decode of JPEGs
+    # (nvJPEG and CPU route), gray JPEGs, the percentile's rank, batch = single, nothing else changed
+    add_test(NAME identify_chroma COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/identify_chroma_test.py
+             --bin $<TARGET_FILE:av1gpu> --gen $<TARGET_FILE:jpeg_gray_gen>)
     add_test(NAME tone_extra COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/tone_extra_test.py --bin $<TARGET_FILE:av1gpu>)
     add_test(NAME gate_specks_tone COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/decoder_gate.py
              --bin $<TARGET_FILE:av1gpu> --images ${PROJECT_SOURCE_DIR}/tests/gate_images --q 60,120

@@ -1604,3 +1604,35 @@ planes), every sample, in 8-bit steps; ImageMagick's output taken at 16 bits and
   `--identify`'s kept size and decoded with libdav1d. Each blank verdict matched the encode's status 3, and each
   refusal (status 2) was refused by both. Three runs stopped with main's own refusal of an output over 65,536 pixels.
 - **ctest:** the 30 tests pass with the decoder gate (libdav1d and libaom), the 3 new ones included.
+
+### Identify chroma (contributed by pickae)
+
+`--identify-chroma`, measured on a GeForce RTX 5090 on 2026-12-16 against the branch's merge base a35d0d1 (v0.14.0) on
+nine comic books: 1,698 JPEG pages, 8,569 MP, black-and-white and colour. Scripts and raw results:
+`bench/results/rtx5090-identify-chroma/`.
+
+- **Without the option, nothing changes:** 2,369 encodes byte-identical to the base build's, 280 single-image runs with
+  the same status, messages and bytes, and the same `--identify` lines. With the option, the lines are the same once the
+  two fields are removed (9,380 lines compared in all).
+- **Same speed without it** (8 interleaved rounds, median of the paired ratios, against a byte copy of the base build):
+  encodes 0.990 / 1.008 / 0.989 of the base's throughput on pages, photos and PNG / WebP (the copy: 0.994 / 1.005 /
+  0.996); `--identify` wall time 0.995 / 1.013 / 0.986 on three books (the copy: 0.994 / 0.996 / 1.006).
+- **Cost:** not measurable. All 1,698 pages in one batch, 12 interleaved rounds, wall time against `--identify`
+  (median 7.3 s): 1.000 with `--identify-chroma`; 1.004 with `--trim --fuzz 10% --trim-specks 4` and 1.016 with both;
+  0.994 for `--identify` repeated. Single rounds spread by up to 7 %.
+- **Where the time goes:** JPEG decoding, not the measurement. During a run of 6,000 photos the card's JPEG engines are
+  about 80 % busy and its compute units about 5 %; each `--batch` run also has about 1 s of start-up.
+- **Against a CPU decode:** Pillow (libjpeg-turbo) and numpy in 32 processes take 33 s for the same statistic of the same
+  pages; `--identify --identify-chroma` takes 7.2 s in one batch (15 s as nine batches, most of it start-up). The CPU
+  figure is a convenient script, not an optimised one: numpy's part is about 6 times slower than the decode.
+- **Values with `--yuv 444`:** `chroma_p99` equals the CPU decode's on 1,691 of the 1,698 pages and `chroma_max` on
+  1,697; the others are off by 1.
+- **Values at the default 4:2:0:** a 4:4:4 JPEG's chroma is averaged to 4:2:0 before it is measured. `chroma_p99` is then
+  within 7 of the CPU decode's (equal on 1,039 pages) and `chroma_max` within 40, on thin colour lines. Use `--yuv 444`
+  where that matters.
+- **What it separates:** on both black-and-white books the median page has `chroma_p99` 0; on the colour books the
+  medians are 88 to 233.
+- **Robustness:** compute-sanitizer's memcheck, synccheck, initcheck and racecheck (on `k_chroma_hist`), 105 runs each, 0
+  errors. initcheck ran on the CPU JPEG route: on the nvJPEG route it reports reads inside libnvjpeg, on the base build
+  too. Fuzzing: 800 random batches (2,791 images), 0 failures, 1,065 images compared exactly with their pixels.
+  ctest: the 31 tests pass with the decoder gate.

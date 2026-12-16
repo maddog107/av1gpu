@@ -1,0 +1,15 @@
+
+pages: 105 files x 2 = 1075 MP, options --yuv 444 --depth 10 --tiles 2,2,2, 8 rounds
+  base                                                     median    453.0 MP/s  wall     2374 ms  vs base: 1.0000 (1.0000..1.0000)  MP coded 1075
+  copy                                                     median    449.6 MP/s  wall     2392 ms  vs base: 0.9942 (0.9717..1.0122)  MP coded 1075
+  branch                                                   median    448.7 MP/s  wall     2397 ms  vs base: 0.9904 (0.9767..1.0098)  MP coded 1075
+
+photos: 100 files x 13 = 1023 MP, options (none), 8 rounds
+  base                                                     median    302.9 MP/s  wall     3379 ms  vs base: 1.0000 (1.0000..1.0000)  MP coded 1023
+  copy                                                     median    304.7 MP/s  wall     3359 ms  vs base: 1.0053 (0.9859..1.0138)  MP coded 1023
+  branch                                                   median    306.3 MP/s  wall     3342 ms  vs base: 1.0083 (0.9777..1.0241)  MP coded 1023
+
+png: 49 files x 4 = 1079 MP, options (none), 8 rounds
+  base                                                     median    514.7 MP/s  wall     2098 ms  vs base: 1.0000 (1.0000..1.0000)  MP coded 1079
+  copy                                                     median    513.4 MP/s  wall     2103 ms  vs base: 0.9955 (0.8665..1.0189)  MP coded 1079
+  branch                                                   median    509.5 MP/s  wall     2119 ms  vs base: 0.9892 (0.9197..1.0133)  MP coded 1079

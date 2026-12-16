@@ -605,6 +605,10 @@ before. They follow ImageMagick's rules, reimplemented: no ImageMagick code is u
   ImageMagick's `%@`), the verdict and kept rectangle under the conditions, and the corners' colours. A converter can
   survey a book's pages on the card in one pass (a 1,000-page volume of PNGs in a few seconds) before it decides
   each crop, with the `crop=` list lines of a second call.
+  `--identify-chroma` adds how colourful each page is, to tell black-and-white pages from colour ones without a CPU
+  decode, at no measurable cost. With `--yuv 444` the values match libjpeg-turbo's decode to within 1; at the default
+  4:2:0 those of a 4:4:4 JPEG are approximate.
+  [Details](docs/RESULTS.md#identify-chroma-contributed-by-pickae).
 
 AVIF files made from JPEGs carry the source's ICC profile (PNG and WebP profiles are not read yet). As in libjpeg-turbo,
 a profile whose APP2 segments are repeated or missing is left out. EXIF orientation is signalled with `irot`/`imir`

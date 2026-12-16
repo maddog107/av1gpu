@@ -7,11 +7,20 @@ solid colour across 4:2:0 / 4:4:4 / 8-bit / 10-bit / --lossless / --ycgco-re, p9
 coloured area), combination with --trim, --batch --identify --identify-chroma, unchanged plain --identify output
 without --identify-chroma, and status 2 when --identify-chroma is given without --identify.
 
-  tests/identify_chroma_test.py --bin build/av1gpu
+Both fields are also compared with the same statistic computed here: exactly, from the pixels of --lossless PNGs (sizes
+from 1x1 to more rows than one launch has threads, 8-bit and RGBA), and from libjpeg-turbo's decode of 4:2:0 and 4:4:4
+JPEGs (jpeg_gray_gen --ycbcr), on the nvJPEG and the CPU route.  Gray JPEGs give 0, 0 whatever their sampling factors.
+The 99th percentile's rank is exact: 1% of the pixels coloured leave it at 0, one pixel more does not.  Removing the two
+fields from a line gives the line of plain --identify, with and without --trim; --crop does not change them (they are the
+whole image's).  A batch of mixed sizes gives every image the values of its single run, in any order.
+
+  tests/identify_chroma_test.py --bin build/av1gpu --gen build/jpeg_gray_gen
 """
 import argparse
 import json
 import os
+import random
+import re
 import shutil
 import struct
 import subprocess
@@ -44,9 +53,39 @@ def write_png_gray(path, w, h, px):
     )
 
 
+def write_png_rgba(path, w, h, px):
+    rows = [b"\x00" + b"".join(bytes(px(x, y)) for x in range(w)) for y in range(h)]
+    open(path, "wb").write(
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+        + _chunk(b"IDAT", zlib.compress(b"".join(rows)))
+        + _chunk(b"IEND", b"")
+    )
+
+
+def stats(chromas):
+    """(p99, max) of the pixel chromas: p99 is the smallest value with at least ceil(0.99 n) pixels at or below it"""
+    c = sorted(chromas)
+    return c[(99 * len(c) + 99) // 100 - 1], c[-1]
+
+
+def stats_ycbcr(planes, w, h):
+    """stats() of full-range BT.601 YCbCr planes (Y, Cb, Cr of w x h bytes), RGB rounded to whole 8-bit samples"""
+    def clip(v):
+        return min(255, max(0, int(v + 0.5)))
+    n = w * h
+    out = []
+    for i in range(n):
+        y, cb, cr = planes[i], planes[n + i] - 128, planes[2 * n + i] - 128
+        rgb = clip(y + 1.402 * cr), clip(y - 0.344136286 * cb - 0.714136286 * cr), clip(y + 1.772 * cb)
+        out.append(max(rgb) - min(rgb))
+    return stats(out)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bin", required=True)
+    ap.add_argument("--gen", required=True)
     a = ap.parse_args()
     t = tempfile.mkdtemp(prefix="av1g_chroma_")
     fails = []
@@ -56,15 +95,20 @@ def main():
         if not ok:
             fails.append(name)
 
-    def run(*args):
-        return subprocess.run([a.bin] + [str(x) for x in args], capture_output=True, text=True, timeout=300)
+    def run(*args, env=None):
+        return subprocess.run([a.bin] + [str(x) for x in args], capture_output=True, text=True, timeout=300,
+                              env=dict(os.environ, **(env or {})))
 
-    def identify(img, *opts):
-        p = run(img, "--identify", *opts)
+    def identify(img, *opts, env=None):
+        p = run(img, "--identify", *opts, env=env)
         if p.returncode != 0:
             return None
         lines = p.stdout.strip().split("\n")
         return json.loads(lines[0]) if len(lines) == 1 else None
+
+    def chroma(img, *opts, env=None):
+        d = identify(img, "--identify-chroma", *opts, env=env)
+        return (d.get("chroma_p99"), d.get("chroma_max")) if d else None
 
     W, H = 100, 100
     mono = os.path.join(t, "mono.png")
@@ -156,6 +200,62 @@ def main():
     check("error: --identify-chroma without --identify", p.returncode == 2, str(p.returncode))
     p = run("--batch", lst, "--identify-chroma", "--outdir", t)
     check("error: --batch --identify-chroma without --identify", p.returncode == 2, str(p.returncode))
+
+    # 8. The two fields are the only change to a line, and they are the whole image's
+    for opts in ([], ["--trim", "--fuzz", "10%"]):
+        plain, full = run(dense, "--identify", *opts).stdout, run(dense, "--identify", "--identify-chroma", *opts).stdout
+        check(f"line without the fields = plain --identify's {' '.join(opts)}",
+              plain != "" and plain != full and re.sub(r',"chroma_p99":\d+,"chroma_max":\d+', "", full) == plain, full.strip())
+    got = chroma(dense, "--lossless", "--trim", "--fuzz", "10%", "--crop", "40x40+60+60")   # (no red inside the crop)
+    check("--crop does not change them", got == (255, 255), str(got))
+
+    # 9. Against the same statistic computed here
+    rng = random.Random(7)
+    exact = {}
+    for w, h in ((1, 1), (1, 9), (9, 1), (2, 3), (255, 5), (257, 4), (313, 211), (7, 4099)):
+        # a triangular spread (below 255, so that the 99th percentile and the maximum differ)
+        base = [rng.randint(70, 185) for _ in range(3)]
+        pix = [tuple(b + rng.randint(0, 35) - rng.randint(0, 35) for b in base) for _ in range(w * h)]
+        img = os.path.join(t, f"noise_{w}x{h}.png")
+        write_png_rgb(img, w, h, lambda x, y: pix[y * w + x])
+        exact[img] = stats([max(p) - min(p) for p in pix])
+        for opts in (["--lossless"], ["--lossless", "--ycgco-re"]):
+            got = chroma(img, *opts)
+            check(f"noise {w}x{h} {' '.join(opts)}", got == exact[img], f"{got}, want {exact[img]}")
+    img = os.path.join(t, "alpha.png")
+    write_png_rgba(img, W, H, lambda x, y: (200, 60, 60, 128) if x < 50 else (90, 90, 90, 255))
+    got = chroma(img, "--lossless")
+    check("RGBA: the colour planes' chroma", got == (140, 140), str(got))
+    for n, want in ((100, (0, 255)), (101, (255, 255))):
+        img = os.path.join(t, f"rank_{n}.png")
+        write_png_rgb(img, W, H, lambda x, y: (255, 0, 0) if y * W + x < n else (128, 128, 128))
+        got = chroma(img, "--lossless")
+        check(f"{n} of 10000 pixels red", got == want, f"{got}, want {want}")
+        exact[img] = want
+
+    # 10. A batch of mixed sizes, either way round
+    for name, order in (("", list(exact)), (", reversed", list(exact)[::-1])):
+        open(lst, "w").write("\n".join(order) + "\n")
+        p = run("--batch", lst, "--identify", "--identify-chroma", "--lossless")
+        rows = [json.loads(line) for line in p.stdout.strip().split("\n")] if p.returncode == 0 and p.stdout.strip() else []
+        got = {r["file"]: (r["chroma_p99"], r["chroma_max"]) for r in rows}
+        check(f"batch of mixed sizes{name}", got == exact, str({os.path.basename(k): v for k, v in got.items() if v != exact.get(k)}))
+
+    # 11. JPEGs, on the nvJPEG and the CPU route
+    jg, jc = os.path.join(t, "gray"), os.path.join(t, "ycc")
+    for d, opts in ((jg, []), (jc, ["--ycbcr"])):
+        os.makedirs(d)
+        subprocess.run([a.gen] + opts + [d], check=True, capture_output=True, timeout=300)
+    for route, env in (("nvJPEG", {}), ("CPU route", {"GP_INGEST_DECODER": "1"})):
+        for tag in ("11", "22", "21", "12"):
+            got = chroma(os.path.join(jg, f"base_640x480_{tag}.jpg"), env=env)
+            check(f"gray JPEG tagged {tag}, {route}", got == (0, 0), str(got))
+        # (a 4:4:4 JPEG at 4:2:0 loses chroma that the reference decode has)
+        for name, formats in (("ycc_2x2_1x1_1x1_333x257", ([], ["--yuv", "444"])), ("ycc_1x1_1x1_1x1_333x257", (["--yuv", "444"],))):
+            want = stats_ycbcr(open(os.path.join(jc, name + ".444"), "rb").read(), 333, 257)
+            for opts in formats:
+                got = chroma(os.path.join(jc, name + ".jpg"), *opts, env=env)
+                check(f"{name} {' '.join(opts) or '(4:2:0)'}, {route}", got == want, f"{got}, want {want}")
 
     shutil.rmtree(t, ignore_errors=True)
     print("FAIL: " + ", ".join(fails) if fails else "PASS")
