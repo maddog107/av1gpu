@@ -1,0 +1,11 @@
+6,000 JPEGs (the 100 of bench/images, 60 times), --batch --identify --identify-chroma, 5.3 s wall, "ingest wait 4209.6 ms"; nvidia-smi dmon -s u during it:
+# gpu     sm    mem    enc    dec    jpg    ofa 
+# Idx      %      %      %      %      %      % 
+    0      0     31      0      0      0      0 
+    0      0     16      0      0      0      0 
+    0      3      1      0      0     38      0 
+    0      4      1      0      0     81      0 
+    0      5      1      0      0     81      0 
+    0      5      1      0      0     79      0 
+    0      5      1      0      0     74      0 
+One CPU core, the same 100 JPEGs: Pillow decode 184 MP/s, the numpy statistic 31 MP/s

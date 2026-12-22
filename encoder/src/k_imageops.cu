@@ -356,6 +356,27 @@ __global__ void k_tone(GpTrimFrame f, int aw, int ah, GpToneMap m, T *du, T *dv)
 // One block per row: a grid dimension holds at most 65535, and a padded plane can have 65536 rows
 dim3 tone_grid(int cols, int rows) { return dim3(cols, std::min(rows, 32768), (rows + 32767) / 32768); }
 
+// --identify-chroma: 256-bin histogram of the decoded RGB pixel chroma max(R, G, B) - min(R, G, B) scaled to 0..255
+// across each frame's window (shared-memory reduction per block, flushed to hist[frame * 256 + bin])
+template <typename T>
+__global__ void k_chroma_hist(const GpTrimFrame *frames, unsigned long long *hist) {
+    const GpTrimFrame f = frames[blockIdx.y];
+    const int y0 = blockIdx.x * kTrimRows;
+    if (y0 >= f.h) return;
+    __shared__ uint32_t sHist[256];
+    sHist[threadIdx.x] = 0;
+    __syncthreads();
+    for (int y = y0; y < min(y0 + kTrimRows, f.h); y++)
+        for (int x = threadIdx.x; x < f.w; x += blockDim.x) {
+            const Rgba p = trim_rgb<T>(f, f.x0 + x, f.y0 + y);
+            const float d = fmaxf(p.r, fmaxf(p.g, p.b)) - fminf(p.r, fminf(p.g, p.b));
+            const int bin = min(255, max(0, (int)rintf(d * 255.f)));
+            atomicAdd(&sHist[bin], 1u);
+        }
+    __syncthreads();
+    if (sHist[threadIdx.x]) atomicAdd(&hist[(size_t)blockIdx.y * 256 + threadIdx.x], (unsigned long long)sHist[threadIdx.x]);
+}
+
 }  // namespace
 
 void gp_launch_tone_range(const GpTrimFrame &f, int *dRange, cudaStream_t st) {
@@ -404,4 +425,11 @@ void gp_launch_trim_specks(const GpTrimFrame *dFrames, int n, int maxCells, floa
     else k_speck_cells<uint8_t><<<grid, 256, 0, st>>>(dFrames, thr);
     k_speck_dense<<<grid, 256, 0, st>>>(dFrames);
     k_speck_keep<<<grid, 256, 0, st>>>(dFrames);
+}
+
+void gp_launch_chroma_hist(const GpTrimFrame *dFrames, int n, int maxH, unsigned long long *dHist, int in10, cudaStream_t st) {
+    if (n <= 0 || maxH <= 0) return;
+    const dim3 grid((maxH + kTrimRows - 1) / kTrimRows, n);
+    if (in10) k_chroma_hist<uint16_t><<<grid, 256, 0, st>>>(dFrames, dHist);
+    else k_chroma_hist<uint8_t><<<grid, 256, 0, st>>>(dFrames, dHist);
 }

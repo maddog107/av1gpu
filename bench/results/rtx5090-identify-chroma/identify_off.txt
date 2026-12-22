@@ -1,0 +1,15 @@
+
+colour1: 70 images, 441 MP, 8 rounds
+  base                   median    1364 ms (1303..1427)     323 MP/s  wall vs base: 1.000 (1.000..1.000)
+  copy                   median    1366 ms (1336..1412)     323 MP/s  wall vs base: 0.994 (0.961..1.084)
+  branch                 median    1353 ms (1310..1465)     326 MP/s  wall vs base: 0.995 (0.920..1.088)
+
+scans1: 443 images, 2478 MP, 8 rounds
+  base                   median    2316 ms (2246..2720)    1070 MP/s  wall vs base: 1.000 (1.000..1.000)
+  copy                   median    2298 ms (2236..2553)    1078 MP/s  wall vs base: 0.996 (0.849..1.034)
+  branch                 median    2331 ms (2272..2530)    1063 MP/s  wall vs base: 1.013 (0.870..1.023)
+
+scans2: 220 images, 1342 MP, 8 rounds
+  base                   median    1954 ms (1915..2076)     687 MP/s  wall vs base: 1.000 (1.000..1.000)
+  copy                   median    1944 ms (1891..2065)     691 MP/s  wall vs base: 1.006 (0.928..1.048)
+  branch                 median    1944 ms (1915..2016)     690 MP/s  wall vs base: 0.986 (0.971..1.039)

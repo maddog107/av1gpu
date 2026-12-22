@@ -1,0 +1,61 @@
+colour1      --identify                                                                                                        70 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                     70 lines, 0 differ
+colour1      --identify --trim --fuzz 10%                                                                                      70 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                     70 lines, 0 differ
+colour1      --identify --trim --fuzz 10% --trim-specks 4 --trim-margin 1% --trim-limits 1%,20% --trim-lightness 80 --skip-blank 99    70 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                     70 lines, 0 differ
+colour1      --identify --yuv 444 --depth 10 --trim                                                                            70 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                     70 lines, 0 differ
+colour1      --identify --crop 900x900+50+50 --trim                                                                            70 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                     70 lines, 0 differ
+scans1       --identify                                                                                                       443 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                    443 lines, 0 differ
+scans1       --identify --trim --fuzz 10%                                                                                     443 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                    443 lines, 0 differ
+scans1       --identify --trim --fuzz 10% --trim-specks 4 --trim-margin 1% --trim-limits 1%,20% --trim-lightness 80 --skip-blank 99   443 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                    443 lines, 0 differ
+scans1       --identify --yuv 444 --depth 10 --trim                                                                           443 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                    443 lines, 0 differ
+scans1       --identify --crop 900x900+50+50 --trim                                                                           443 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                    443 lines, 0 differ
+manga1       --identify                                                                                                       171 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                    171 lines, 0 differ
+manga1       --identify --trim --fuzz 10%                                                                                     171 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                    171 lines, 0 differ
+manga1       --identify --trim --fuzz 10% --trim-specks 4 --trim-margin 1% --trim-limits 1%,20% --trim-lightness 80 --skip-blank 99   171 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                    171 lines, 0 differ
+manga1       --identify --yuv 444 --depth 10 --trim                                                                           171 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                    171 lines, 0 differ
+manga1       --identify --crop 900x900+50+50 --trim                                                                           171 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                    171 lines, 0 differ
+jpg          --identify                                                                                                       105 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                    105 lines, 0 differ
+jpg          --identify --trim --fuzz 10%                                                                                     105 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                    105 lines, 0 differ
+jpg          --identify --trim --fuzz 10% --trim-specks 4 --trim-margin 1% --trim-limits 1%,20% --trim-lightness 80 --skip-blank 99   105 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                    105 lines, 0 differ
+jpg          --identify --yuv 444 --depth 10 --trim                                                                           105 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                    105 lines, 0 differ
+jpg          --identify --crop 900x900+50+50 --trim                                                                           105 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                    105 lines, 0 differ
+png          --identify                                                                                                        49 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                     49 lines, 0 differ
+png          --identify --trim --fuzz 10%                                                                                      49 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                     49 lines, 0 differ
+png          --identify --trim --fuzz 10% --trim-specks 4 --trim-margin 1% --trim-limits 1%,20% --trim-lightness 80 --skip-blank 99    49 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                     49 lines, 0 differ
+png          --identify --yuv 444 --depth 10 --trim                                                                            49 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                     49 lines, 0 differ
+png          --identify --crop 900x900+50+50 --trim                                                                            49 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                     49 lines, 0 differ
+photo        --identify                                                                                                       100 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                    100 lines, 0 differ
+photo        --identify --trim --fuzz 10%                                                                                     100 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                    100 lines, 0 differ
+photo        --identify --trim --fuzz 10% --trim-specks 4 --trim-margin 1% --trim-limits 1%,20% --trim-lightness 80 --skip-blank 99   100 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                    100 lines, 0 differ
+photo        --identify --yuv 444 --depth 10 --trim                                                                           100 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                    100 lines, 0 differ
+photo        --identify --crop 900x900+50+50 --trim                                                                           100 lines, 0 differ
+               + --identify-chroma, its two fields removed                                                                    100 lines, 0 differ
+TOTAL 9380 lines, 0 differ

@@ -1,0 +1,2 @@
+SUMMARY seed 1: 400 batches, 1399 images (570 compared exactly), 0 failures
+SUMMARY seed 2: 400 batches, 1392 images (495 compared exactly), 0 failures

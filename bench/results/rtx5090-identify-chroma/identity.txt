@@ -1,0 +1,25 @@
+pages default                                                 105 files, 0 differ
+pages --yuv 444 --depth 10                                    105 files, 0 differ
+pages 444 10-bit turbo3 --max-height 2960                     105 files, 0 differ
+pages --crop 1000x1500+77+33                                  105 files, 0 differ
+pages --trim --fuzz 10%                                       105 files, 0 differ
+pages trim as a comic converter asks, 444 10-bit              105 files, 0 differ
+pages --level 5%,95%,1.1 --gamma 1.2 --negate                 105 files, 0 differ
+pages --auto-level --yuv 444                                  105 files, 0 differ
+pages --grayscale Rec709Luma --resize 50%                     105 files, 0 differ
+photos default                                                100 files, 0 differ
+photos --preset fast                                          100 files, 0 differ
+photos via CPU route (GP_INGEST_DECODER=1)                    100 files, 0 differ
+photos --level 10%,90% --yuv 444                              100 files, 0 differ
+gamut photos default                                           22 files, 0 differ
+gamut photos --yuv 444 --depth 10                              22 files, 0 differ
+gamut photos --trim --resize 50%                               22 files, 0 differ
+PNG/WebP default                                               49 files, 0 differ
+PNG/WebP --yuv 444 --depth 10                                  49 files, 0 differ
+PNG/WebP --lossless                                            49 files, 0 differ
+PNG/WebP --lossless --ycgco-re                                 40 files, 0 differ
+PNG/WebP --max-size 97x97                                      49 files, 0 differ
+PNG/WebP --trim --fuzz 5% --auto-level --negate                49 files, 0 differ
+PNG/WebP --lossless --level 5%,95% --gamma 0.8                 49 files, 0 differ
+single-image mode                                             216 files, 0 differ
+TOTAL 1961 files, 0 differ
