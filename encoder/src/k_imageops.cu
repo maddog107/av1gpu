@@ -356,7 +356,7 @@ __global__ void k_tone(GpTrimFrame f, int aw, int ah, GpToneMap m, T *du, T *dv)
 // One block per row: a grid dimension holds at most 65535, and a padded plane can have 65536 rows
 dim3 tone_grid(int cols, int rows) { return dim3(cols, std::min(rows, 32768), (rows + 32767) / 32768); }
 
-// --identify-chroma: 256-bin histogram of reconstructed RGB pixel chroma max(R, G, B) - min(R, G, B) scaled to 0..255
+// --identify-chroma: 256-bin histogram of the decoded RGB pixel chroma max(R, G, B) - min(R, G, B) scaled to 0..255
 // across each frame's window (shared-memory reduction per block, flushed to hist[frame * 256 + bin])
 template <typename T>
 __global__ void k_chroma_hist(const GpTrimFrame *frames, unsigned long long *hist) {
